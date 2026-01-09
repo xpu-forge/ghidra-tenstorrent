@@ -1,0 +1,328 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Base Sleigh definitions
+# (shared across Grayskull / Wormhole / Blackhole variants)
+#
+# Status: SCAFFOLD with real opcode bytes derived from the public tt-metal
+# low-level kernel ops header
+# (tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h and the
+# equivalent files for blackhole / grayskull / quasar). All field widths
+# below come from the TT_OP_* macros in that header.
+#
+# Encoding: each Tensix engine instruction is a single 32-bit word.
+#
+#   bits [31:24] = 8-bit opcode (high byte)
+#   bits [23: 0] = operand fields, layout per opcode
+#
+# Instructions are pushed into the INSTRN_BUF MMIO from the RV32 baby cores
+# (BRISC/NCRISC/TRISCs); the engine dispatches them to UNPACK / MATH (FPU +
+# SFPU) / PACK pipelines.
+#
+# This file defines:
+#   - the 32-bit address space + standard registers
+#   - the instruction token (opcode + operand subfields)
+#   - generic pcodeops for the high-level engine semantics
+#   - the shared opcode constructors that all generations agree on
+#
+# Per-generation slaspecs (tensix_grayskull / wormhole / blackhole) add or
+# override opcodes that differ between gens (e.g. blackhole SFPU extensions).
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Endianness / alignment
+# ----------------------------------------------------------------------------
+define endian=little;
+define alignment=4;
+
+# ----------------------------------------------------------------------------
+# Address spaces
+# ----------------------------------------------------------------------------
+# global : code view — the recorded instruction stream
+# l1     : Tensix tile-local L1 SRAM (1.5 MB Grayskull, 1.5 MB Wormhole,
+#          ~1.5 MB Blackhole; per-tile, shared by all 5 baby cores)
+# dst    : DEST tile register file (32x16x32 or similar; the MATH-pipeline
+#          accumulator addressed by addr_mode + dst operands)
+# register: SLEIGH-internal register backing space
+define space global   type=ram_space size=4 default;
+define space l1       type=ram_space size=4;
+define space dst      type=ram_space size=4;
+define space register type=ram_space size=4;
+
+# ----------------------------------------------------------------------------
+# Synthetic PC + 32-bit GPR scratch (registers exposed via SETDMAREG paths)
+# ----------------------------------------------------------------------------
+define register offset=0x0000 size=4 [
+    pc r0 r1 r2 r3
+];
+
+# ----------------------------------------------------------------------------
+# SFPU lane registers (LREG0..LREG3 are the four architectural SFPU regs;
+# physically each is 32 lanes x 32 bits, but Sleigh just needs a name).
+# ----------------------------------------------------------------------------
+define register offset=0x0040 size=4 [
+    lreg0 lreg1 lreg2 lreg3
+];
+
+# ----------------------------------------------------------------------------
+# MATH pipeline source and dest registers + RWC counters.
+# SrcA / SrcB are the FPU input tiles; DSTREG is the accumulator/dest.
+# RWC counters step over rows/cols of SrcA, SrcB, Dest per math instruction.
+# ----------------------------------------------------------------------------
+define register offset=0x0080 size=4 [
+    srca srcb dstreg
+];
+
+define register offset=0x00a0 size=4 [
+    rwc_a rwc_b rwc_d rwc_bias
+];
+
+# ----------------------------------------------------------------------------
+# Condition / flag registers (CC = SFPU condition code; per-lane mask).
+# ----------------------------------------------------------------------------
+define register offset=0x00c0 size=4 [
+    cc_lane_mask cc_lane_mask_save
+];
+
+# ----------------------------------------------------------------------------
+# Configuration / control registers used by SETC16 etc.
+# ----------------------------------------------------------------------------
+define register offset=0x0100 size=4 [
+    cfgreg
+];
+
+# Context register for SLEIGH context tracking.
+define register offset=0x0200 size=4 contextreg;
+
+define context contextreg
+    phase=(0,0) noflow
+;
+
+# ----------------------------------------------------------------------------
+# Instruction token: high byte = opcode, low 24 bits = operands.
+# Sub-fields are defined as overlays so per-opcode constructors can pull
+# whichever slices they need.
+# ----------------------------------------------------------------------------
+define token instr32(32)
+    opcode      = (24, 31)
+    operand24   = ( 0, 23)
+    # Generic operand slices reused by many opcodes:
+    f23_24      = ( 0, 23)
+    f15_0       = ( 0, 14)
+    f16         = (16, 16)
+    f19_18      = (18, 19)
+    f17_15      = (15, 17)
+    f4_0        = ( 0,  3)
+    addr_mode4  = (15, 18)
+    dst15       = ( 0, 14)
+    instr_mod19 = (19, 21)
+    clear_dvalid= (22, 23)
+    # SFP load/store fields:
+    sfp_dst14   = ( 0, 13)
+    sfp_addrmode= (14, 15)
+    sfp_modA    = (16, 19)
+    sfp_lreg    = (20, 23)
+    # SFP arithmetic (SFPADD/SFPMUL) fields:
+    sfp_modB    = ( 0,  3)
+    sfp_dest    = ( 4,  7)
+    sfp_src_c   = ( 8, 11)
+    sfp_src_b   = (12, 15)
+    sfp_src_a   = (16, 23)
+    # SETC16 fields:
+    setc16_value= ( 0, 15)
+    setc16_reg  = (16, 23)
+    # STALLWAIT fields:
+    wait_res    = ( 0, 14)
+    stall_res   = (15, 23)
+    # MOP fields:
+    mop_zmask   = ( 0, 15)
+    mop_count   = (16, 22)
+    mop_type    = (23, 23)
+    # REPLAY fields:
+    rpl_load    = ( 0,  0)
+    rpl_exec    = ( 1,  3)
+    rpl_len     = ( 4, 13)
+    rpl_start   = (14, 23)
+    # ZEROACC fields:
+    zacc_dst    = ( 0, 14)
+    zacc_amode  = (15, 18)
+    zacc_mode   = (19, 23)
+;
+
+# ----------------------------------------------------------------------------
+# Operand attach tables (pretty-printing for register fields)
+# ----------------------------------------------------------------------------
+attach variables [ sfp_lreg ] [
+    lreg0 lreg1 lreg2 lreg3 _ _ _ _ _ _ _ _ _ _ _ _
+];
+attach variables [ sfp_dest ] [
+    lreg0 lreg1 lreg2 lreg3 _ _ _ _ _ _ _ _ _ _ _ _
+];
+attach variables [ sfp_src_b ] [
+    lreg0 lreg1 lreg2 lreg3 _ _ _ _ _ _ _ _ _ _ _ _
+];
+attach variables [ sfp_src_c ] [
+    lreg0 lreg1 lreg2 lreg3 _ _ _ _ _ _ _ _ _ _ _ _
+];
+
+# ----------------------------------------------------------------------------
+# Pcodeops: high-level engine semantics. Per-generation slaspecs may refine
+# these with more specific helpers.
+# ----------------------------------------------------------------------------
+define pcodeop TensixMvmul;       # 32x32 / 16x16 matrix multiply into DEST
+define pcodeop TensixElwadd;      # elementwise add into DEST
+define pcodeop TensixElwsub;      # elementwise sub into DEST
+define pcodeop TensixElwmul;      # elementwise mul into DEST
+define pcodeop TensixPool;        # 3x1 / pooling helpers
+define pcodeop TensixConv;        # 3x1 / 3s1 convolution helpers
+define pcodeop TensixGate;        # SrcA/SrcB gate / valid reset
+define pcodeop TensixZeroAcc;     # zero the DEST accumulator (full or strided)
+
+define pcodeop TensixSfpuLoad;    # SFP* load from DEST/L1 into LREG
+define pcodeop TensixSfpuStore;   # SFP* store from LREG to DEST/L1
+define pcodeop TensixSfpuAdd;     # SFP add
+define pcodeop TensixSfpuMul;     # SFP mul
+define pcodeop TensixSfpuOp;      # generic SFPU op (catch-all for sub-ops)
+
+define pcodeop TensixUnpack;      # UNPACR (UNPACK pipeline)
+define pcodeop TensixPack;        # PACR (PACK pipeline)
+
+define pcodeop TensixMop;         # MOP (Math-OP loop expander)
+define pcodeop TensixReplay;      # REPLAY buffer load / execute
+define pcodeop TensixSetC16;      # set 16-bit config register
+define pcodeop TensixSetDmaReg;   # set DMA register
+define pcodeop TensixSetRwc;      # set RWC counters
+define pcodeop TensixIncRwc;      # increment RWC counters
+define pcodeop TensixSetIbRwc;    # set RWC bias (intermediate-buffer mode)
+
+define pcodeop TensixStallWait;   # explicit stall / wait barrier
+define pcodeop TensixNop;         # no-op
+define pcodeop TensixUnknown;     # unrecognized opcode (fallthrough)
+
+# ============================================================================
+# Shared opcode constructors. Each generation re-exports these by including
+# this file; per-generation files only need to add NEW opcodes or override
+# ones whose encoding has drifted.
+#
+# Opcode bytes below are the high byte of the 32-bit instruction word, as
+# defined by the TT_OP_<MNEMONIC> macros in
+# tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h.
+# ============================================================================
+
+# --- Control ------------------------------------------------------------
+:NOP                       is opcode=0x02 & operand24 {
+    TensixNop();
+}
+
+:STALLWAIT stall_res, wait_res
+                           is opcode=0xa2 & stall_res & wait_res {
+    TensixStallWait(stall_res:3, wait_res:3);
+}
+
+# --- Loop / replay ------------------------------------------------------
+:MOP mop_type, mop_count, mop_zmask
+                           is opcode=0x01 & mop_type & mop_count & mop_zmask {
+    TensixMop(mop_type:1, mop_count:1, mop_zmask:2);
+}
+
+:REPLAY rpl_start, rpl_len, rpl_exec, rpl_load
+                           is opcode=0x04 & rpl_start & rpl_len & rpl_exec & rpl_load {
+    TensixReplay(rpl_start:2, rpl_len:2, rpl_exec:1, rpl_load:1);
+}
+
+# --- MATH (FPU) ---------------------------------------------------------
+:MVMUL clear_dvalid, instr_mod19, addr_mode4, dst15
+                           is opcode=0x26 & clear_dvalid & instr_mod19 & addr_mode4 & dst15 {
+    TensixMvmul(clear_dvalid:1, instr_mod19:1, addr_mode4:1, dst15:2);
+}
+
+:ELWMUL clear_dvalid, instr_mod19, addr_mode4, dst15
+                           is opcode=0x27 & clear_dvalid & instr_mod19 & addr_mode4 & dst15 {
+    TensixElwmul(clear_dvalid:1, instr_mod19:1, addr_mode4:1, dst15:2);
+}
+
+:ELWADD clear_dvalid, instr_mod19, addr_mode4, dst15
+                           is opcode=0x28 & clear_dvalid & instr_mod19 & addr_mode4 & dst15 {
+    TensixElwadd(clear_dvalid:1, instr_mod19:1, addr_mode4:1, dst15:2);
+}
+
+:ELWSUB clear_dvalid, instr_mod19, addr_mode4, dst15
+                           is opcode=0x30 & clear_dvalid & instr_mod19 & addr_mode4 & dst15 {
+    TensixElwsub(clear_dvalid:1, instr_mod19:1, addr_mode4:1, dst15:2);
+}
+
+:MPOOL3S1 operand24         is opcode=0x24 & operand24 {
+    TensixPool(operand24:4);
+}
+
+:MFCONV3S1 operand24        is opcode=0x3a & operand24 {
+    TensixConv(operand24:4);
+}
+
+:GATESRCRST operand24       is opcode=0x35 & operand24 {
+    TensixGate(operand24:4);
+}
+
+:ZEROACC zacc_mode, zacc_amode, zacc_dst
+                           is opcode=0x10 & zacc_mode & zacc_amode & zacc_dst {
+    TensixZeroAcc(zacc_mode:1, zacc_amode:1, zacc_dst:2);
+}
+
+# --- RWC counter management --------------------------------------------
+:SETRWC operand24           is opcode=0x37 & operand24 {
+    TensixSetRwc(operand24:4);
+}
+
+:INCRWC operand24           is opcode=0x38 & operand24 {
+    TensixIncRwc(operand24:4);
+}
+
+:SETIBRWC operand24         is opcode=0x39 & operand24 {
+    TensixSetIbRwc(operand24:4);
+}
+
+# --- UNPACK / PACK ------------------------------------------------------
+:UNPACR operand24           is opcode=0x42 & operand24 {
+    TensixUnpack(operand24:4);
+}
+
+:PACR operand24             is opcode=0x41 & operand24 {
+    TensixPack(operand24:4);
+}
+
+# --- Config ------------------------------------------------------------
+:SETC16 setc16_reg, setc16_value
+                           is opcode=0xb2 & setc16_reg & setc16_value {
+    TensixSetC16(setc16_reg:1, setc16_value:2);
+}
+
+:SETDMAREG operand24        is opcode=0x45 & operand24 {
+    TensixSetDmaReg(operand24:4);
+}
+
+# --- SFPU (vector) -----------------------------------------------------
+:SFPLOAD sfp_lreg, sfp_modA, sfp_addrmode, sfp_dst14
+                           is opcode=0x70 & sfp_lreg & sfp_modA & sfp_addrmode & sfp_dst14 {
+    TensixSfpuLoad(sfp_lreg, sfp_modA:1, sfp_addrmode:1, sfp_dst14:2);
+}
+
+:SFPSTORE sfp_lreg, sfp_modA, sfp_addrmode, sfp_dst14
+                           is opcode=0x72 & sfp_lreg & sfp_modA & sfp_addrmode & sfp_dst14 {
+    TensixSfpuStore(sfp_lreg, sfp_modA:1, sfp_addrmode:1, sfp_dst14:2);
+}
+
+:SFPADD sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_modB
+                           is opcode=0x85 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_modB {
+    TensixSfpuAdd(sfp_src_a:1, sfp_src_b, sfp_src_c, sfp_dest, sfp_modB:1);
+}
+
+:SFPMUL sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_modB
+                           is opcode=0x86 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_modB {
+    TensixSfpuMul(sfp_src_a:1, sfp_src_b, sfp_src_c, sfp_dest, sfp_modB:1);
+}
+
+# --- Catch-all (placeholder for unmodeled opcodes) ---------------------
+# This is intentionally not constrained — per-generation slaspecs should
+# add specific constructors with higher specificity so this only matches
+# truly unknown opcodes. Sleigh picks the most-specific constructor first.
+:unk_op opcode, operand24   is opcode & operand24 {
+    TensixUnknown(opcode:1, operand24:4);
+}

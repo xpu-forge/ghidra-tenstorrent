@@ -1,0 +1,19 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Wormhole / Wormhole B0 SLEIGH specification
+#
+# Wormhole is the current Cloud SKU (n150 / n300 boards, Galaxy systems).
+# 80 Tensix cores + 16 Ethernet links per chip. SFPU adds bfloat16 / FP16
+# native paths vs Grayskull. The opcode table in tt_llk_wormhole_b0 is the
+# reference used by tensix_base.sinc — Wormhole is effectively the "default"
+# generation.
+#
+# Reference: tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+# ============================================================================
+
+@include "tensix_base.sinc"
+
+# Wormhole-specific instructions and refinements (TODO):
+#   - SFPLUTFP32 (Wormhole+ LUT-based SFPU op)
+#   - SFPMOV with Wormhole-specific mod fields
+#   - Wormhole-only SFPCAST / SFPADDI immediate-form ops
+#   - Ethernet-controller-side opcodes if recovered from eriscv firmware

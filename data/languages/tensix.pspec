@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<processor_spec>
+
+  <programcounter register="pc"/>
+
+  <context_data>
+    <tracked_set space="global">
+      <set name="contextreg" val="0"/>
+    </tracked_set>
+  </context_data>
+
+  <register_data>
+    <!-- Synthetic PC for the Tensix engine instruction buffer.
+         The real Tensix engine is driven by RV32 baby cores writing into
+         INSTRN_BUF; PC here is just a linear walk over the recorded
+         instruction stream. -->
+    <register name="pc"  group="Special"/>
+
+    <!-- Generic 32-bit GPRs (registers exposed via SETDMAREG / read paths). -->
+    <register name="r0"  group="GPR"/>
+    <register name="r1"  group="GPR"/>
+    <register name="r2"  group="GPR"/>
+    <register name="r3"  group="GPR"/>
+
+    <!-- SFPU lane registers (4 architectural LREGs, 32 lanes wide each). -->
+    <register name="lreg0" group="SFPU"/>
+    <register name="lreg1" group="SFPU"/>
+    <register name="lreg2" group="SFPU"/>
+    <register name="lreg3" group="SFPU"/>
+
+    <!-- MATH datapath sources and destination tile. -->
+    <register name="srca"  group="MATH"/>
+    <register name="srcb"  group="MATH"/>
+    <register name="dstreg" group="MATH"/>
+
+    <!-- RWC counters (read/write counters that step over SrcA / SrcB / Dest). -->
+    <register name="rwc_a" group="RWC"/>
+    <register name="rwc_b" group="RWC"/>
+    <register name="rwc_d" group="RWC"/>
+    <register name="rwc_bias" group="RWC"/>
+  </register_data>
+
+</processor_spec>

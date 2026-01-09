@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language_definitions>
+
+  <!--
+    Tenstorrent Tensix engine language variants.
+
+    A Tensix tile contains five "baby" RV32 RISC-V cores (BRISC, NCRISC,
+    TRISC0/1/2) that orchestrate the matrix/vector compute engines. The
+    RV32 cores are handled by Ghidra's mainline RISC-V module. The variants
+    below cover the Tensix *engine* ISA — the 32-bit instructions issued
+    via the instruction buffer (TT_OP_* / TTI_* macros in tt-metal) that
+    drive UNPACK, MATH (FPU/SFPU), and PACK datapaths.
+
+    All Tensix generations issue 32-bit little-endian instructions where the
+    top byte is the opcode and the low 24 bits are operand fields. The
+    operand bit layout is opcode-specific and tracked in tensix_base.sinc.
+
+    Generations:
+      - Grayskull  (gs)        first-gen Tensix
+      - Wormhole   (wh / wh_b0) adds Ethernet links; current Cloud SKU
+      - Blackhole  (bh)        adds wider SFPU and additional MATH opcodes
+  -->
+
+  <language processor="Tensix"
+           endian="little"
+           size="32"
+           variant="Grayskull"
+           version="0.1"
+           slafile="tensix_grayskull.sla"
+           processorspec="tensix.pspec"
+           id="Tensix:LE:32:Grayskull">
+    <description>Tenstorrent Tensix engine (Grayskull, first generation)</description>
+    <compiler name="default" spec="tensix.cspec" id="default"/>
+  </language>
+
+  <language processor="Tensix"
+           endian="little"
+           size="32"
+           variant="Wormhole"
+           version="0.1"
+           slafile="tensix_wormhole.sla"
+           processorspec="tensix.pspec"
+           id="Tensix:LE:32:Wormhole">
+    <description>Tenstorrent Tensix engine (Wormhole / Wormhole B0)</description>
+    <compiler name="default" spec="tensix.cspec" id="default"/>
+  </language>
+
+  <language processor="Tensix"
+           endian="little"
+           size="32"
+           variant="Blackhole"
+           version="0.1"
+           slafile="tensix_blackhole.sla"
+           processorspec="tensix.pspec"
+           id="Tensix:LE:32:Blackhole">
+    <description>Tenstorrent Tensix engine (Blackhole)</description>
+    <compiler name="default" spec="tensix.cspec" id="default"/>
+  </language>
+
+</language_definitions>

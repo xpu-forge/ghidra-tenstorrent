@@ -1,0 +1,23 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Blackhole SLEIGH specification
+#
+# Blackhole is the newer Tenstorrent SKU, pairing Tensix tiles with an
+# x86-class general-purpose host complex (16 SiFive X280 RISC-V cores in
+# pre-production silicon, x86-class in Blackhole proper). The Tensix
+# engine inherits Wormhole's opcode table and extends the SFPU with wider
+# math (FP32-class) and additional MATH-pipeline ops.
+#
+# Reference: tt_metal/tt-llk/tt_llk_blackhole/common/inc/ckernel_ops.h
+# ============================================================================
+
+@include "tensix_base.sinc"
+
+# Blackhole-specific instructions (TODO — confirm exact opcode bytes
+# against tt_llk_blackhole/common/inc/ckernel_ops.h; some are wider-SFPU
+# variants reusing Wormhole opcodes with new mod fields):
+#   - SFPSWAP        — Blackhole-specific lane swap
+#   - SFPSHFT2       — extended shift
+#   - SFPLUTFP32     — FP32-class LUT
+#   - SFPCONFIG      — config-write into SFPU control regs
+#   - SFPABS / SFPLZ — wider integer/bit ops
+#   - new SETIBRWC variants with wider bias fields

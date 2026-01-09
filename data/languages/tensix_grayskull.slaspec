@@ -1,0 +1,21 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Grayskull SLEIGH specification
+#
+# Grayskull is the first-generation Tensix, shipped 2020. 120 Tensix cores per
+# chip, no Ethernet, no SFPU bfloat extensions. The opcode space is the
+# baseline of all later generations.
+#
+# Reference: tt_metal/tt-llk/tt_llk_grayskull/common/inc/ckernel_ops.h
+# ============================================================================
+
+@include "tensix_base.sinc"
+
+# Grayskull-specific opcodes / overrides go below. Currently the base file
+# covers the shared MATH/SFPU/UNPACK/PACK/MOP/REPLAY/SETC16 opcodes that are
+# valid on Grayskull. Add gen-specific instructions here as encodings are
+# confirmed against ckernel_ops.h for tt_llk_grayskull.
+
+# Examples to add (TODO — confirm against tt_llk_grayskull header):
+#   - DOTPV (dot-product, Grayskull-only spelling)
+#   - SFPSTOCHRND quirks
+#   - early-gen UNPACR_NOP variants
