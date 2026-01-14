@@ -1,0 +1,91 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Orchestration / control-flow opcodes
+#
+# All bit-field widths in this file come directly from the TT_OP_<MNEMONIC>
+# macros in tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+# (with cross-checks against tt_llk_blackhole/common/inc/ckernel_ops.h).
+#
+# Covered (M1):
+#   NOP        0x02  — no operation
+#   MOP        0x01  — math-OP loop expander (3-byte payload)
+#   MOP_CFG    0x03  — MOP zmask_hi16 setup
+#   REPLAY     0x04  — load/execute replay-buffer slot
+#   ZEROACC    0x10  — zero DEST accumulator
+#   GATESRCRST 0x35  — gate SrcA/SrcB valid reset
+#   SETRWC     0x37  — set RWC counters
+#   INCRWC     0x38  — increment RWC counters
+#   SETIBRWC   0x39  — set RWC bias (intermediate-buffer mode)
+#   SETDMAREG  0x45  — set DMA register
+#   STALLWAIT  0xa2  — stall / wait barrier
+#   SETC16     0xb2  — set 16-bit config register
+# ============================================================================
+
+# --- NOP ----------------------------------------------------------------
+:NOP                       is opcode=0x02 & operand24 {
+    TensixNop();
+}
+
+# --- MOP / MOP_CFG ------------------------------------------------------
+:MOP mop_type, mop_count, mop_zmask_lo16
+                           is opcode=0x01 & mop_type & mop_count & mop_zmask_lo16 {
+    TensixMop(mop_type:1, mop_count:1, mop_zmask_lo16:2);
+}
+
+:MOP_CFG mop_cfg_zmask
+                           is opcode=0x03 & mop_cfg_zmask {
+    TensixMopCfg(mop_cfg_zmask:4);
+}
+
+# --- REPLAY -------------------------------------------------------------
+:REPLAY rpl_start_idx, rpl_len, rpl_exec_while, rpl_load_mode
+                           is opcode=0x04 & rpl_start_idx & rpl_len & rpl_exec_while & rpl_load_mode {
+    TensixReplay(rpl_start_idx:2, rpl_len:2, rpl_exec_while:1, rpl_load_mode:1);
+}
+
+# --- ZEROACC ------------------------------------------------------------
+:ZEROACC zacc_clear_mode, zacc_addrmode, zacc_dst
+                           is opcode=0x10 & zacc_clear_mode & zacc_addrmode & zacc_dst {
+    TensixZeroAcc(zacc_clear_mode:1, zacc_addrmode:1, zacc_dst:2);
+}
+
+# --- GATESRCRST ---------------------------------------------------------
+# The TT_OP macro splits a 1-bit and a 23-bit field; we keep both for
+# fidelity even though only the low bit is the real "reset SrcA" toggle.
+:GATESRCRST gate_reset_b, gate_reset_a
+                           is opcode=0x35 & gate_reset_b & gate_reset_a {
+    TensixGate(gate_reset_b:4, gate_reset_a:1);
+}
+
+# --- RWC management -----------------------------------------------------
+:SETRWC rwc_clear_ab, rwc_field_cr, rwc_field_d, rwc_field_b, rwc_field_a, rwc_bitmask
+                           is opcode=0x37 & rwc_clear_ab & rwc_field_cr & rwc_field_d & rwc_field_b & rwc_field_a & rwc_bitmask {
+    TensixSetRwc(rwc_clear_ab:1, rwc_field_cr:1, rwc_field_d:1,
+                 rwc_field_b:1, rwc_field_a:1, rwc_bitmask:1);
+}
+
+:INCRWC inc_field_cr, inc_field_d, inc_field_b, inc_field_a
+                           is opcode=0x38 & inc_field_cr & inc_field_d & inc_field_b & inc_field_a {
+    TensixIncRwc(inc_field_cr:1, inc_field_d:1, inc_field_b:1, inc_field_a:1);
+}
+
+:SETIBRWC ibrwc_cr, ibrwc_bias, ibrwc_set_inc
+                           is opcode=0x39 & ibrwc_cr & ibrwc_bias & ibrwc_set_inc {
+    TensixSetIbRwc(ibrwc_cr:1, ibrwc_bias:2, ibrwc_set_inc:1);
+}
+
+# --- DMA / config registers --------------------------------------------
+:SETDMAREG sdr_sigselsize, sdr_payload, sdr_setsig, sdr_regindex
+                           is opcode=0x45 & sdr_sigselsize & sdr_payload & sdr_setsig & sdr_regindex {
+    TensixSetDmaReg(sdr_sigselsize:1, sdr_payload:2, sdr_setsig:1, sdr_regindex:1);
+}
+
+:SETC16 setc16_reg, setc16_value
+                           is opcode=0xb2 & setc16_reg & setc16_value {
+    TensixSetC16(setc16_reg:1, setc16_value:2);
+}
+
+# --- Synchronization ----------------------------------------------------
+:STALLWAIT sw_stall_res, sw_wait_res
+                           is opcode=0xa2 & sw_stall_res & sw_wait_res {
+    TensixStallWait(sw_stall_res:2, sw_wait_res:2);
+}
