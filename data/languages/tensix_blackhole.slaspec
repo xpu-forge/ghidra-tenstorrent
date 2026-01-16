@@ -11,13 +11,19 @@
 # ============================================================================
 
 @include "tensix_base.sinc"
+@include "tensix_orchestration.sinc"
+@include "tensix_matrix.sinc"
+@include "tensix_elw.sinc"
+@include "tensix_sfpu.sinc"
+@include "tensix_pack_unpack.sinc"
+@include "tensix_misc.sinc"
 
 # Blackhole-specific instructions (TODO — confirm exact opcode bytes
 # against tt_llk_blackhole/common/inc/ckernel_ops.h; some are wider-SFPU
 # variants reusing Wormhole opcodes with new mod fields):
-#   - SFPSWAP        — Blackhole-specific lane swap
-#   - SFPSHFT2       — extended shift
-#   - SFPLUTFP32     — FP32-class LUT
-#   - SFPCONFIG      — config-write into SFPU control regs
-#   - SFPABS / SFPLZ — wider integer/bit ops
-#   - new SETIBRWC variants with wider bias fields
+#   - SFPSWAP        — covered in tensix_sfpu.sinc
+#   - SFPSHFT2       — covered
+#   - SFPLUTFP32     — covered
+#   - SFPCONFIG      — covered
+#   - SFPABS / SFPLZ — covered (treated as logic family)
+#   - new SETIBRWC variants with wider bias fields — TODO

@@ -9,13 +9,19 @@
 # ============================================================================
 
 @include "tensix_base.sinc"
+@include "tensix_orchestration.sinc"
+@include "tensix_matrix.sinc"
+@include "tensix_elw.sinc"
+@include "tensix_sfpu.sinc"
+@include "tensix_pack_unpack.sinc"
+@include "tensix_misc.sinc"
 
 # Grayskull-specific opcodes / overrides go below. Currently the base file
 # covers the shared MATH/SFPU/UNPACK/PACK/MOP/REPLAY/SETC16 opcodes that are
 # valid on Grayskull. Add gen-specific instructions here as encodings are
 # confirmed against ckernel_ops.h for tt_llk_grayskull.
-
+#
 # Examples to add (TODO — confirm against tt_llk_grayskull header):
-#   - DOTPV (dot-product, Grayskull-only spelling)
+#   - DOTPV (Grayskull-only spelling)
 #   - SFPSTOCHRND quirks
 #   - early-gen UNPACR_NOP variants

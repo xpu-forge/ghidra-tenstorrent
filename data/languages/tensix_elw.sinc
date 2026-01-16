@@ -1,0 +1,65 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Elementwise + tile-mover MATH opcodes
+#
+# Operand layouts taken verbatim from TT_OP_<MNEMONIC> macros in
+#   tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+#
+# All ELW* ops share the MATH-family layout (math_cleardv / math_dest_acc /
+# math_mod19 / math_addr_mode / math_dst). Tile-mover ops (MOVD2A, MOVA2D,
+# MOVB2A, etc.) share a different layout with a dest_32b_lo / src / addr_mode
+# / instr_mod / dst slot mix.
+#
+# Covered (M1):
+#   MOVD2A       0x08
+#   MOVDBGA2D    0x09
+#   MOVD2B       0x0a
+#   MOVB2A       0x0b
+#   MOVA2D       0x12
+#   MOVB2D       0x13
+#   SHIFTXA      0x17
+#   SHIFTXB      0x18
+#   ELWMUL       0x27
+#   ELWADD       0x28
+#   ELWSUB       0x30
+# ============================================================================
+
+# --- Elementwise -------------------------------------------------------
+:ELWMUL math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+        is opcode=0x27 & math_cleardv & math_dest_acc & math_mod19
+         & math_addr_mode & math_dst {
+    TensixElwmul(math_cleardv:1, math_dest_acc:1, math_mod19:1,
+                 math_addr_mode:1, math_dst:2);
+}
+
+:ELWADD math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+        is opcode=0x28 & math_cleardv & math_dest_acc & math_mod19
+         & math_addr_mode & math_dst {
+    TensixElwadd(math_cleardv:1, math_dest_acc:1, math_mod19:1,
+                 math_addr_mode:1, math_dst:2);
+}
+
+:ELWSUB math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+        is opcode=0x30 & math_cleardv & math_dest_acc & math_mod19
+         & math_addr_mode & math_dst {
+    TensixElwsub(math_cleardv:1, math_dest_acc:1, math_mod19:1,
+                 math_addr_mode:1, math_dst:2);
+}
+
+# --- Tile mover (MOV*2*) ------------------------------------------------
+# Shared layout: (((dest_32b_lo) << 23) + ((src) << 17) + ((addr_mode) << 15)
+#                  + ((instr_mod) << 12) + ((dst) << 0))
+# Except MOVB2A which omits dest_32b_lo (uses (((srca) << 17) + ((addr_mode)
+# << 15) + ((instr_mod) << 12) + ((srcb) << 0))) — same bit fields, different
+# semantic names.
+:MOVD2A operand24      is opcode=0x08 & operand24 { TensixXmov(operand24:4); }
+:MOVDBGA2D operand24   is opcode=0x09 & operand24 { TensixXmov(operand24:4); }
+:MOVD2B operand24      is opcode=0x0a & operand24 { TensixXmov(operand24:4); }
+:MOVB2A operand24      is opcode=0x0b & operand24 { TensixXmov(operand24:4); }
+:MOVA2D operand24      is opcode=0x12 & operand24 { TensixXmov(operand24:4); }
+:MOVB2D operand24      is opcode=0x13 & operand24 { TensixXmov(operand24:4); }
+
+# --- Tile shift ---------------------------------------------------------
+# TT_OP(0x17, (((log2_amount2) << 2) + ((shift_mode) << 0)))
+:SHIFTXA operand24     is opcode=0x17 & operand24 { TensixShiftXA(operand24:4); }
+# TT_OP(0x18, (((addr_mode) << 15) + ((rot_shift) << 10) + ((shift_row) << 0)))
+:SHIFTXB operand24     is opcode=0x18 & operand24 { TensixShiftXB(operand24:4); }

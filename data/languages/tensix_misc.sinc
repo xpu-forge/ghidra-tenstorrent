@@ -1,0 +1,75 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Miscellaneous, sync, atomics, DMA reg ALUs
+#
+# Source: tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+#
+# Covered (M1):
+#   DMANOP        0x60  — DMA-side NOP
+#   ATGETM        0xa0  — acquire mutex
+#   ATRELM        0xa1  — release mutex
+#   SEMINIT       0xa3  — initialise semaphore
+#   SEMPOST       0xa4  — post (increment) semaphore
+#   SEMGET        0xa5  — get (decrement) semaphore
+#   SEMWAIT       0xa6  — wait on semaphore
+#   ATINCGET      0x61  — atomic increment-and-get
+#   ATSWAP        0x63  — atomic swap
+#   ATCAS         0x64  — atomic compare-and-swap
+#   WRCFG         0xb0  — write config-space register
+#   RDCFG         0xb1  — read config-space register
+#   RMWCIB0..3    0xb3..0xb6  — read-modify-write config IB lanes
+#   ADDDMAREG     0x58
+#   SUBDMAREG     0x59
+#   MULDMAREG     0x5a
+#   BITWOPDMAREG  0x5b
+#   SHIFTDMAREG   0x5c
+#   CMPDMAREG     0x5d
+#   STOREREG      0x67  — store GPR to engine register
+#   LOADREG       0x68  — load GPR from engine register
+#   REG2FLOP      0x48  — copy GPR to FLOP register
+#   LOADIND       0x49  — indirect load
+# ============================================================================
+
+# --- DMA NOP -----------------------------------------------------------
+:DMANOP            is opcode=0x60 & operand24 {
+    TensixDmaNop();
+}
+
+# --- Mutex / semaphore -------------------------------------------------
+# TT_OP(0xa0, (((mutex_index) << 0))) — 24-bit mutex_index
+:ATGETM operand24    is opcode=0xa0 & operand24 { TensixAtGetM(operand24:4); }
+:ATRELM operand24    is opcode=0xa1 & operand24 { TensixAtRelM(operand24:4); }
+
+# TT_OP(0xa3, (((max_value) << 20) + ((init_value) << 16) + ((sem_sel) << 2)))
+:SEMINIT operand24   is opcode=0xa3 & operand24 { TensixSemInit(operand24:4); }
+:SEMPOST operand24   is opcode=0xa4 & operand24 { TensixSemPost(operand24:4); }
+:SEMGET  operand24   is opcode=0xa5 & operand24 { TensixSemGet(operand24:4);  }
+:SEMWAIT operand24   is opcode=0xa6 & operand24 { TensixSemWait(operand24:4); }
+
+# --- Atomic ops on shared memory ---------------------------------------
+:ATINCGET operand24  is opcode=0x61 & operand24 { TensixAtIncGet(operand24:4); }
+:ATSWAP   operand24  is opcode=0x63 & operand24 { TensixAtSwap(operand24:4);   }
+:ATCAS    operand24  is opcode=0x64 & operand24 { TensixAtCas(operand24:4);    }
+
+# --- Config-space access -----------------------------------------------
+:WRCFG  operand24    is opcode=0xb0 & operand24 { TensixWrCfg(operand24:4); }
+:RDCFG  operand24    is opcode=0xb1 & operand24 { TensixRdCfg(operand24:4); }
+:RMWCIB0 operand24   is opcode=0xb3 & operand24 { TensixRmwCib(operand24:4); }
+:RMWCIB1 operand24   is opcode=0xb4 & operand24 { TensixRmwCib(operand24:4); }
+:RMWCIB2 operand24   is opcode=0xb5 & operand24 { TensixRmwCib(operand24:4); }
+:RMWCIB3 operand24   is opcode=0xb6 & operand24 { TensixRmwCib(operand24:4); }
+
+# --- DMA-side register ALU ops -----------------------------------------
+# Shared layout: (((OpBisConst) << 23) + ((ResultRegIndex) << 12)
+#                 + ((OpBRegIndex) << 6) + ((OpARegIndex) << 0))
+:ADDDMAREG    operand24  is opcode=0x58 & operand24 { TensixDmaReg(operand24:4); }
+:SUBDMAREG    operand24  is opcode=0x59 & operand24 { TensixDmaReg(operand24:4); }
+:MULDMAREG    operand24  is opcode=0x5a & operand24 { TensixDmaReg(operand24:4); }
+:BITWOPDMAREG operand24  is opcode=0x5b & operand24 { TensixDmaReg(operand24:4); }
+:SHIFTDMAREG  operand24  is opcode=0x5c & operand24 { TensixDmaReg(operand24:4); }
+:CMPDMAREG    operand24  is opcode=0x5d & operand24 { TensixDmaReg(operand24:4); }
+
+# --- Engine-register load/store ----------------------------------------
+:STOREREG operand24  is opcode=0x67 & operand24 { TensixDmaReg(operand24:4); }
+:LOADREG  operand24  is opcode=0x68 & operand24 { TensixDmaReg(operand24:4); }
+:REG2FLOP operand24  is opcode=0x48 & operand24 { TensixDmaReg(operand24:4); }
+:LOADIND  operand24  is opcode=0x49 & operand24 { TensixDmaReg(operand24:4); }

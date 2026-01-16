@@ -1,0 +1,112 @@
+# ============================================================================
+# Tenstorrent Tensix engine — MATH (FPU / matrix) opcodes
+#
+# Operand layouts taken verbatim from TT_OP_<MNEMONIC> macros in
+#   tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+# (cross-checked against tt_llk_blackhole and tt_llk_grayskull).
+#
+# Covered (M1):
+#   ZEROSRC      0x11  — zero SrcA / SrcB tiles
+#   CONV3S1      0x22  — 3x1 convolution (stride 1)
+#   CONV3S2      0x23  — 3x1 convolution (stride 2)
+#   MPOOL3S1     0x24  — 3x1 max-pool (stride 1)
+#   APOOL3S1     0x25  — 3x1 avg-pool (stride 1)
+#   MVMUL        0x26  — matrix multiply into DEST
+#   ELWMUL       0x27  — elementwise multiply (see tensix_elw.sinc)
+#   ELWADD       0x28  — elementwise add        (see tensix_elw.sinc)
+#   DOTPV        0x29  — dot-product vector
+#   ELWSUB       0x30  — elementwise sub        (see tensix_elw.sinc)
+#   MPOOL3S2     0x31  — 3x1 max-pool (stride 2)
+#   APOOL3S2     0x32  — 3x1 avg-pool (stride 2)
+#   GMPOOL       0x33  — gather max-pool
+#   GAPOOL       0x34  — gather avg-pool
+#   CLEARDVALID  0x36  — clear data-valid flag
+#   MFCONV3S1    0x3a  — MATH-fed 3x1 convolution
+# ============================================================================
+
+# --- ZEROSRC ------------------------------------------------------------
+# TT_OP(0x11, (((zero_val) << 4) + ((write_mode) << 3) + ((bank_mask) << 2)
+#               + ((src_mask) << 0)))
+:ZEROSRC operand24    is opcode=0x11 & operand24 {
+    TensixZeroSrc(operand24:4);
+}
+
+# --- MVMUL --------------------------------------------------------------
+# TT_OP(0x26, (((clear_dvalid) << 22) + ((instr_mod19) << 19)
+#                + ((addr_mode) << 15) + ((dst) << 0)))
+:MVMUL math_cleardv, math_mod19, math_addr_mode, math_dst
+        is opcode=0x26 & math_cleardv & math_mod19 & math_addr_mode & math_dst {
+    TensixMvmul(math_cleardv:1, math_mod19:1, math_addr_mode:1, math_dst:2);
+}
+
+# --- DOTPV --------------------------------------------------------------
+# TT_OP(0x29, (((clear_dvalid) << 22) + ((dest_accum_en) << 21)
+#                + ((instr_mod19) << 19) + ((addr_mode) << 15) + ((dst) << 0)))
+:DOTPV math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+        is opcode=0x29 & math_cleardv & math_dest_acc & math_mod19
+         & math_addr_mode & math_dst {
+    TensixDotpv(math_cleardv:1, math_dest_acc:1, math_mod19:1,
+                math_addr_mode:1, math_dst:2);
+}
+
+# --- Convolutions -------------------------------------------------------
+# TT_OP(0x22, (((clear_dvalid) << 22) + ((rotate_weights) << 17)
+#                + ((addr_mode) << 15) + ((dst) << 0)))
+:CONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, conv_dst
+        is opcode=0x22 & conv_cleardv & conv_rotate & conv_addr_mode & conv_dst {
+    TensixConv(conv_cleardv:1, conv_rotate:1, conv_addr_mode:1, conv_dst:2);
+}
+
+:CONV3S2 conv_cleardv, conv_rotate, conv_addr_mode, conv_dst
+        is opcode=0x23 & conv_cleardv & conv_rotate & conv_addr_mode & conv_dst {
+    TensixConv(conv_cleardv:1, conv_rotate:1, conv_addr_mode:1, conv_dst:2);
+}
+
+:MFCONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, conv_dst
+        is opcode=0x3a & conv_cleardv & conv_rotate & conv_addr_mode & conv_dst {
+    TensixConv(conv_cleardv:1, conv_rotate:1, conv_addr_mode:1, conv_dst:2);
+}
+
+# --- Pooling ------------------------------------------------------------
+# TT_OP(0x24, (((clear_dvalid) << 22) + ((addr_mode) << 15)
+#                + ((index_en) << 14) + ((dst) << 0)))
+:MPOOL3S1 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
+        is opcode=0x24 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
+    TensixMpool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+}
+
+:MPOOL3S2 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
+        is opcode=0x31 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
+    TensixMpool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+}
+
+:APOOL3S1 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
+        is opcode=0x25 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
+    TensixApool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+}
+
+:APOOL3S2 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
+        is opcode=0x32 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
+    TensixApool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+}
+
+:GMPOOL pool_cleardv, pool_mod19, pool_addr_mode, pool_idx_en, pool_dst
+        is opcode=0x33 & pool_cleardv & pool_mod19 & pool_addr_mode
+         & pool_idx_en & pool_dst {
+    TensixGmpool(pool_cleardv:1, pool_mod19:1, pool_addr_mode:1,
+                 pool_idx_en:1, pool_dst:2);
+}
+
+:GAPOOL pool_cleardv, pool_mod19, pool_addr_mode, pool_idx_en, pool_dst
+        is opcode=0x34 & pool_cleardv & pool_mod19 & pool_addr_mode
+         & pool_idx_en & pool_dst {
+    TensixGapool(pool_cleardv:1, pool_mod19:1, pool_addr_mode:1,
+                 pool_idx_en:1, pool_dst:2);
+}
+
+# --- CLEARDVALID --------------------------------------------------------
+# TT_OP(0x36, (((cleardvalid) << 22) + ((reset) << 0)))
+:CLEARDVALID operand24
+        is opcode=0x36 & operand24 {
+    TensixClearDvalid(operand24:4);
+}

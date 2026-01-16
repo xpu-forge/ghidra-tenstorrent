@@ -11,9 +11,14 @@
 # ============================================================================
 
 @include "tensix_base.sinc"
+@include "tensix_orchestration.sinc"
+@include "tensix_matrix.sinc"
+@include "tensix_elw.sinc"
+@include "tensix_sfpu.sinc"
+@include "tensix_pack_unpack.sinc"
+@include "tensix_misc.sinc"
 
 # Wormhole-specific instructions and refinements (TODO):
-#   - SFPLUTFP32 (Wormhole+ LUT-based SFPU op)
-#   - SFPMOV with Wormhole-specific mod fields
-#   - Wormhole-only SFPCAST / SFPADDI immediate-form ops
+#   - SFPLUTFP32 (Wormhole+ LUT-based SFPU op) — covered in tensix_sfpu.sinc
+#   - Wormhole-only SFPCAST / SFPADDI immediate-form ops — covered
 #   - Ethernet-controller-side opcodes if recovered from eriscv firmware
