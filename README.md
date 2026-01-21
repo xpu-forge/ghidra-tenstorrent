@@ -12,19 +12,19 @@ push into `INSTRN_BUF` to drive the UNPACK, MATH (FPU + SFPU), and PACK
 datapaths. Mainline Ghidra has no support for those instructions, which is
 the gap this repo addresses.
 
-**Status: opcode-table scaffold.** The 32-bit instruction format, the
-opcode byte for the major engine instructions, and the operand field
-layouts are all derived from publicly published headers in tt-metal
-(`tt_metal/tt-llk/tt_llk_*/common/inc/ckernel_ops.h`). The SLEIGH files
-compile to a valid `.sla` and decode roughly twenty of the most common
-opcodes. Filling in the long tail (every SFPU variant, every UNPACR/PACR
-mod field, etc.) is incremental work.
+**Status: Phase 2 M1 complete.** All operand bit-field widths, opcode bytes
+and instruction layouts are taken directly from publicly published
+encoders in tt-metal (`tt_metal/hw/inc/<arch>/common/inc/ckernel_ops.h`).
+The SLEIGH module is split into topic files and compiles cleanly for all
+three generations. ~80 of the ~120 documented Tensix opcodes have
+constructors; the long tail of mod-field decode tables and per-generation
+deltas is M2-M5 work.
 
-| Generation | Variant ID                    | Status   |
-|------------|-------------------------------|----------|
-| Grayskull  | `Tensix:LE:32:Grayskull`      | Scaffold |
-| Wormhole   | `Tensix:LE:32:Wormhole`       | Scaffold |
-| Blackhole  | `Tensix:LE:32:Blackhole`      | Scaffold |
+| Generation | Variant ID                    | Status                          |
+|------------|-------------------------------|---------------------------------|
+| Grayskull  | `Tensix:LE:32:Grayskull`      | Phase 2 M1 — compiles, decodes  |
+| Wormhole   | `Tensix:LE:32:Wormhole`       | Phase 2 M1 — compiles, decodes  |
+| Blackhole  | `Tensix:LE:32:Blackhole`      | Phase 2 M1 — compiles, decodes  |
 
 ## What's here
 
@@ -34,16 +34,45 @@ ghidra-tenstorrent/
 │   ├── tensix.ldefs               # variant registry
 │   ├── tensix.pspec               # processor spec
 │   ├── tensix.cspec               # compiler spec (placeholder ABI)
-│   ├── tensix_base.sinc           # shared regs, pcodeops, real opcode table
-│   ├── tensix_grayskull.slaspec
+│   ├── tensix_base.sinc           # spaces, registers, tokens, pcodeops
+│   ├── tensix_orchestration.sinc  # NOP/MOP/REPLAY/SETC16/etc.
+│   ├── tensix_matrix.sinc         # MVMUL/DOTPV/POOL/CONV/CLEARDVALID
+│   ├── tensix_elw.sinc            # ELW* + MOV*2*/SHIFTX*
+│   ├── tensix_sfpu.sinc           # every SFP* opcode (~33 ctors)
+│   ├── tensix_pack_unpack.sinc    # PACR/UNPACR/SETADC*/SETASHRM*
+│   ├── tensix_misc.sinc           # atomics, semaphores, config, DMA-reg ALU
+│   ├── tensix_grayskull.slaspec   # @include of base + topic files
 │   ├── tensix_wormhole.slaspec
 │   └── tensix_blackhole.slaspec
 ├── src/main/java/tensix/
 │   ├── TensixAnalyzer.java        # scans for MATH-pipe runs, bookmarks them
 │   └── TensixLoader.java          # raw-binary loader hook
-├── docs/                          # encoding notes (TBD)
-├── scripts/                       # helper scripts (TBD)
-├── tests/                         # SLEIGH compile tests (TBD)
+├── docs/
+│   ├── ENCODING.md                # bit-layout reference
+│   ├── opcodes.csv                # full opcode table (117 entries)
+│   ├── REFERENCES.md              # source citations
+│   ├── RISK_ASSESSMENT.md
+│   ├── STIG_CHECKLIST.md
+│   └── SUPPLY_CHAIN.md
+├── scripts/
+│   ├── AnalyzeTensix.java         # master analysis orchestrator
+│   ├── DumpUnknown.java           # collect unrecognised opcodes
+│   ├── DecompToFile.java
+│   ├── DecompileTest.java
+│   ├── PrintDisassembly.java
+│   ├── DisassembleAll.java
+│   ├── DisassembleEntry.java
+│   ├── decode_coverage.py
+│   ├── opcode_frequency.py
+│   ├── generate_sbom.py
+│   ├── validate_sleigh.sh
+│   └── ci_test.sh
+├── tests/
+│   ├── conftest.py                # synthetic Tensix binary fixture
+│   ├── test_sleigh_compile.py
+│   └── test_decode_coverage.py
+├── PLAN.md                        # M1-M5 milestone roadmap
+├── DEVELOPMENT.md
 └── build.gradle, ghidra.gradle, settings.gradle, extension.properties
 ```
 
@@ -58,8 +87,10 @@ All Tensix engine instructions are 32-bit little-endian words:
 +---------------+---------------------------------------+
 ```
 
-Operand field widths and meanings come from the `TT_OP_<MNEMONIC>` macros in
-the tt-llk headers (link below). Examples currently modeled:
+See `docs/ENCODING.md` for the per-opcode operand bit-field reference and
+`docs/opcodes.csv` for the full opcode table.
+
+## Currently decoded opcodes (selected)
 
 | Mnemonic   | Opcode | Pipeline | Notes                                      |
 |------------|--------|----------|--------------------------------------------|
@@ -67,52 +98,41 @@ the tt-llk headers (link below). Examples currently modeled:
 | MOP        | 0x01   | Control  | Math-OP loop expander (3-byte payload)     |
 | REPLAY     | 0x04   | Control  | Load/execute replay-buffer slot            |
 | ZEROACC    | 0x10   | MATH     | Zero the DEST accumulator                  |
-| MPOOL3S1   | 0x24   | MATH     | 3x1 pooling                                |
 | MVMUL      | 0x26   | MATH     | Matrix multiply into DEST                  |
-| ELWMUL     | 0x27   | MATH     | Elementwise multiply                       |
 | ELWADD     | 0x28   | MATH     | Elementwise add                            |
-| ELWSUB     | 0x30   | MATH     | Elementwise subtract                       |
+| ELWSUB     | 0x30   | MATH     | Elementwise sub                            |
+| ELWMUL     | 0x27   | MATH     | Elementwise multiply                       |
+| (M\|A)POOL3S1/2 | 0x24/25/31/32 | MATH | 3x1 pooling                       |
 | GATESRCRST | 0x35   | MATH     | SrcA/SrcB gate / valid reset               |
 | SETRWC     | 0x37   | RWC      | Set read/write counters                    |
 | INCRWC     | 0x38   | RWC      | Increment read/write counters              |
-| SETIBRWC   | 0x39   | RWC      | Set RWC bias (intermediate-buffer mode)    |
-| MFCONV3S1  | 0x3a   | MATH     | 3x1 convolution helper                     |
 | PACR       | 0x41   | PACK     | Pack tile to L1                            |
 | UNPACR     | 0x42   | UNPACK   | Unpack from L1 to SrcA/SrcB                |
 | SETDMAREG  | 0x45   | Control  | Set DMA register                           |
 | SFPLOAD    | 0x70   | SFPU     | Load LREG from DEST/L1                     |
 | SFPSTORE   | 0x72   | SFPU     | Store LREG to DEST/L1                      |
-| SFPADD     | 0x85   | SFPU     | SFPU add                                   |
-| SFPMUL     | 0x86   | SFPU     | SFPU multiply                              |
+| SFPMAD     | 0x84   | SFPU     | Fused multiply-add                         |
+| SFPADD     | 0x85   | SFPU     | Add                                        |
+| SFPMUL     | 0x86   | SFPU     | Multiply                                   |
+| AT(GETM\|RELM) | 0xa0/a1 | Sync | Mutex acquire/release                     |
+| SEMINIT    | 0xa3   | Sync     | Initialise semaphore                       |
 | STALLWAIT  | 0xa2   | Control  | Stall/wait barrier                         |
 | SETC16     | 0xb2   | Control  | Set 16-bit config register                 |
 
-## Why this module
-
-The mainline Ghidra distribution ships processor modules for RISC-V (covers
-the baby cores), but **nothing** for the Tensix engine ISA itself. As
-Tenstorrent's stack gets used in more reverse-engineering / vendor-audit
-contexts (Cloud Wormhole boards, Blackhole desktop boards, n150/n300 PCIe
-cards in DoD/IC use), having Ghidra understand the engine instruction
-stream — not just the orchestration firmware — becomes useful.
+See `docs/opcodes.csv` for the full table.
 
 ## Sources
 
 All opcode numbers and operand field widths come from public Tenstorrent
 sources:
 
-- [tenstorrent/tt-metal](https://github.com/tenstorrent/tt-metal) — in
-  particular the `tt_metal/tt-llk/tt_llk_<arch>/common/inc/ckernel_ops.h`
-  headers (`TT_OP_*` and `TTI_*` macros).
-- [tenstorrent/tt-mlir](https://github.com/tenstorrent/tt-mlir) — the
-  MLIR-based compiler that lowers ML graphs to Tensix kernels.
-- Tenstorrent public documentation: tt-metal programming model, Tensix
-  architecture overview.
-- Per-generation `ckernel_ops.h`:
-  - `tt_llk_grayskull/common/inc/ckernel_ops.h`
-  - `tt_llk_wormhole_b0/common/inc/ckernel_ops.h`
-  - `tt_llk_blackhole/common/inc/ckernel_ops.h`
-  - `tt_llk_quasar/common/inc/ckernel_ops.h` (next-gen reference)
+- [tenstorrent/tt-metal](https://github.com/tenstorrent/tt-metal) —
+  `tt_metal/hw/inc/<arch>/common/inc/ckernel_ops.h` (`TT_OP_*` and
+  `TTI_*` macros).
+- [tenstorrent/tt-mlir](https://github.com/tenstorrent/tt-mlir) — MLIR
+  lowering passes mapping ML ops to Tensix kernels.
+- Per-generation headers under `tt_metal/hw/inc/{grayskull,wormhole_b0,
+  blackhole}/`.
 
 ## Building
 
@@ -130,6 +150,14 @@ This produces `dist/ghidra_<version>_ghidra-tenstorrent.zip`. Install via
 
 ```bash
 $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
+# expected: "3 languages successfully compiled"
+```
+
+### Run tests
+
+```bash
+python3 -m pytest tests/ -v
+bash scripts/ci_test.sh
 ```
 
 ## How to contribute opcodes
@@ -137,15 +165,19 @@ $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
 1. Pull the relevant `ckernel_ops.h` from tt-metal for the generation
    you care about.
 2. For each `#define TT_OP_<MNEMONIC>(...)` macro, read off:
-   - the 8-bit opcode byte (the `OP_<MNEMONIC>` constant the macro shifts
-     left by 24);
-   - the operand field widths and positions (the macro packs them via
-     `(field & mask) << shift`).
-3. Add a corresponding `:MNEMONIC ... is opcode=0x.. & ... { ... }`
-   constructor to `tensix_base.sinc` (if it's shared across generations)
-   or to the per-generation `.slaspec`.
-4. Re-run `sleigh -a data/languages` to confirm the spec compiles.
-5. Update the table in this README.
+   - the 8-bit opcode byte (the constant the macro shifts left by 24);
+   - the operand field widths and positions (the shifts inside the macro).
+3. Add a constructor to the appropriate topic .sinc:
+   - orchestration / control: `tensix_orchestration.sinc`
+   - MATH (MVMUL/POOL/CONV/ELW): `tensix_matrix.sinc` or `tensix_elw.sinc`
+   - SFPU: `tensix_sfpu.sinc`
+   - PACK / UNPACK / ADC: `tensix_pack_unpack.sinc`
+   - sync / atomic / DMA-reg / config: `tensix_misc.sinc`
+4. Update `docs/opcodes.csv` with the new opcode row.
+5. Re-run `$GHIDRA_INSTALL_DIR/support/sleigh -a data/languages` to confirm
+   the spec still compiles.
+6. Add a regression input to `tests/corpus/` so `decode_coverage.py`
+   exercises it.
 
 ## Related repositories
 

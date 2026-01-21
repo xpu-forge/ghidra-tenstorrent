@@ -1,0 +1,120 @@
+opcode_hex,opcode_dec,mnemonic,category,operands,description,source
+0x01,1,MOP,control,"mop_type,mop_count,mop_zmask_lo16",Math-OP loop expander (3-byte payload),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x02,2,NOP,control,none,No operation,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x03,3,MOP_CFG,control,mop_cfg_zmask,MOP zmask_hi16 setup,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x04,4,REPLAY,control,"start_idx,len,exec_while,load_mode",Load/execute replay-buffer slot,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x08,8,MOVD2A,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move DEST -> SrcA,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x09,9,MOVDBGA2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Debug move SrcA -> DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x0a,10,MOVD2B,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move DEST -> SrcB,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x0b,11,MOVB2A,math,"srca,addr_mode,instr_mod,srcb",Move SrcB -> SrcA,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x10,16,ZEROACC,math,"clear_mode,addr_mode,dst",Zero DEST accumulator,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x11,17,ZEROSRC,math,"zero_val,write_mode,bank_mask,src_mask",Zero SrcA/SrcB tiles,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x12,18,MOVA2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move SrcA -> DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x13,19,MOVB2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move SrcB -> DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x17,23,SHIFTXA,math,"log2_amount2,shift_mode",Shift SrcA along X,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x18,24,SHIFTXB,math,"addr_mode,rot_shift,shift_row",Shift SrcB along X,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x1a,26,SETASHRMH0,pack,operand24,Set per-channel auto-shift 0,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x1b,27,SETASHRMH1,pack,operand24,Set per-channel auto-shift 1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x1c,28,SETASHRMV,pack,operand24,Set auto-shift mask value,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x1d,29,SETPKEDGOF,pack,operand24,Set packer edge offset,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x1e,30,SETASHRMH,pack,operand24,Set auto-shift mask high,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x22,34,CONV3S1,math,"cleardv,rotate_weights,addr_mode,dst","3x1 convolution, stride 1",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x23,35,CONV3S2,math,"cleardv,rotate_weights,addr_mode,dst","3x1 convolution, stride 2",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x24,36,MPOOL3S1,math,"cleardv,addr_mode,idx_en,dst","3x1 max-pool, stride 1",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x25,37,APOOL3S1,math,"cleardv,addr_mode,idx_en,dst","3x1 avg-pool, stride 1",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x26,38,MVMUL,math,"cleardv,mod19,addr_mode,dst",Matrix multiply into DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x27,39,ELWMUL,math,"cleardv,dest_acc,mod19,addr_mode,dst",Elementwise multiply,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x28,40,ELWADD,math,"cleardv,dest_acc,mod19,addr_mode,dst",Elementwise add,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x29,41,DOTPV,math,"cleardv,dest_acc,mod19,addr_mode,dst",Dot-product vector,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x30,48,ELWSUB,math,"cleardv,dest_acc,mod19,addr_mode,dst",Elementwise sub,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x31,49,MPOOL3S2,math,"cleardv,addr_mode,idx_en,dst","3x1 max-pool, stride 2",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x32,50,APOOL3S2,math,"cleardv,addr_mode,idx_en,dst","3x1 avg-pool, stride 2",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x33,51,GMPOOL,math,"cleardv,mod19,addr_mode,idx_en,dst",Gather max-pool,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x34,52,GAPOOL,math,"cleardv,mod19,addr_mode,idx_en,dst",Gather avg-pool,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x35,53,GATESRCRST,math,"reset_b,reset_a",Gate SrcA/SrcB valid reset,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x36,54,CLEARDVALID,math,"cleardvalid,reset",Clear data-valid flag on a tile,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x37,55,SETRWC,control,"clear_ab,cr,d,b,a,bitmask",Set RWC counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x38,56,INCRWC,control,"cr,d,b,a",Increment RWC counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x39,57,SETIBRWC,control,"cr,bias,set_inc",Set RWC bias (intermediate-buffer mode),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x3a,58,MFCONV3S1,math,"cleardv,rotate_weights,addr_mode,dst",MATH-fed 3x1 convolution,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x40,64,XMOV,pack,operand24,Cross-mover (L1 <-> PACK/UNPACK),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x41,65,PACR,pack,"addr_mode,zero_wr,pack_sel,ovrd_tid,concat,flush,last",Pack tile to L1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x42,66,UNPACR,pack,"unpack_block_sel,addr_mode,...,last",Unpack from L1 to SrcA/SrcB,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x43,67,UNPACR_NOP,pack,"unpack_block_sel,noop",UNPACK pipeline NOP,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x45,69,SETDMAREG,control,"sig_sel_size,payload,setsig,regindex",Set DMA register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x46,70,FLUSHDMA,dma,flush_spec,Flush DMA channel,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x48,72,REG2FLOP,dma,"size_sel,target_sel,byte_off,ctx,flop_idx,reg_idx",Copy GPR to FLOP register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x49,73,LOADIND,dma,"size_sel,offset_idx,auto_inc,data_reg,addr_reg",Indirect load,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x4a,74,PACR_SETREG,pack,"push,addr_sel,wr_data,pack_sel,stream_id,flush,last",Pack-side register write,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x50,80,SETADC,pack,"cnt_set_mask,channel_idx,dim_idx,value",Set address counter (channel base),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x51,81,SETADCXY,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x",Set XY address counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x52,82,INCADCXY,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x",Increment XY address counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x53,83,ADDRCRXY,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x,bitmask",XY address-counter raster,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x54,84,SETADCZW,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x",Set ZW address counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x55,85,INCADCZW,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x",Increment ZW address counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x56,86,ADDRCRZW,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x,bitmask",ZW address-counter raster,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x57,87,SETDVALID,pack,setvalid,Set data-valid flag,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x58,88,ADDDMAREG,dma,"op_b_const,result,op_b,op_a",DMA-side reg add,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x59,89,SUBDMAREG,dma,"op_b_const,result,op_b,op_a",DMA-side reg subtract,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x5a,90,MULDMAREG,dma,"op_b_const,result,op_b,op_a",DMA-side reg multiply,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x5b,91,BITWOPDMAREG,dma,"op_b_const,op_sel,result,op_b,op_a",DMA-side reg bitwise op,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x5c,92,SHIFTDMAREG,dma,"op_b_const,op_sel,result,op_b,op_a",DMA-side reg shift,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x5d,93,CMPDMAREG,dma,"op_b_const,op_sel,result,op_b,op_a",DMA-side reg compare,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x5e,94,SETADCXX,pack,operand24,Set ADC XX (large counter),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x60,96,DMANOP,dma,none,DMA-side NOP,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x61,97,ATINCGET,atomic,"mem_hier_sel,wrap_val,sel32b,data_reg,addr_reg",Atomic increment-and-get,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x63,99,ATSWAP,atomic,"mem_hier_sel,swap_mask,data_reg,addr_reg",Atomic swap,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x64,100,ATCAS,atomic,"mem_hier_sel,swap_val,cmp_val,sel32b,data_reg,addr_reg",Atomic compare-and-swap,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x67,103,STOREREG,dma,"tdma_reg,reg_addr",Store GPR to engine register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x68,104,LOADREG,dma,"tdma_reg,reg_addr",Load GPR from engine register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x70,112,SFPLOAD,sfpu,"lreg_ind,instr_mod0,addr_mode,dest_reg_addr",SFP load LREG from DEST/L1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x71,113,SFPLOADI,sfpu,"lreg_ind,instr_mod0,imm16",SFP load immediate to LREG,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x72,114,SFPSTORE,sfpu,"lreg_ind,instr_mod0,addr_mode,dest_reg_addr",SFP store LREG to DEST/L1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x73,115,SFPLUT,sfpu,"lreg_ind,instr_mod0,dest_reg_addr",SFP LUT-based op,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x74,116,SFPMULI,sfpu,"imm16,lreg_dest,instr_mod1",SFP multiply immediate,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x75,117,SFPADDI,sfpu,"imm16,lreg_dest,instr_mod1",SFP add immediate,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x76,118,SFPDIVP2,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP divide by power-of-two,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x77,119,SFPEXEXP,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP extract exponent,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x78,120,SFPEXMAN,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP extract mantissa,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x79,121,SFPIADD,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP integer add,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x7a,122,SFPSHFT,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP shift,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x7b,123,SFPSETCC,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP set condition code,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x7c,124,SFPMOV,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP move / lane copy,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x7d,125,SFPABS,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP abs,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x7e,126,SFPAND,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP AND,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x7f,127,SFPOR,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP OR,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x80,128,SFPNOT,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP NOT,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x81,129,SFPLZ,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP leading-zero count,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x82,130,SFPSETEXP,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP set exponent,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x83,131,SFPSETMAN,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP set mantissa,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x84,132,SFPMAD,sfpu,"src_a,src_b,src_c,dest,mod1",SFP fused multiply-add,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x85,133,SFPADD,sfpu,"src_a,src_b,src_c,dest,mod1",SFP add,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x86,134,SFPMUL,sfpu,"src_a,src_b,src_c,dest,mod1",SFP multiply,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x87,135,SFPPUSHC,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP push condition-code stack,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x88,136,SFPPOPC,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP pop condition-code stack,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x89,137,SFPSETSGN,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP set sign,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x8a,138,SFPENCC,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP enable condition code,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x8b,139,SFPCOMPC,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP compare condition code,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x8c,140,SFPTRANSP,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP transpose lanes,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x8d,141,SFPXOR,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP XOR,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x8e,142,SFP_STOCH_RND,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP stochastic round,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x90,144,SFPCAST,sfpu,"lreg_src_c,lreg_dest,mod1",SFP type cast,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x91,145,SFPCONFIG,sfpu,"imm16,config_dest,mod1",SFP config-register write,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x92,146,SFPSWAP,sfpu,"imm12,lreg_src_c,lreg_dest,mod1",SFP swap lanes (Blackhole),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x93,147,SFPLOADMACRO,sfpu,"lreg_ind,instr_mod0,addr_mode,dest_reg_addr",SFP load-macro form,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x94,148,SFPSHFT2,sfpu,"imm12,lreg_c,lreg_dest,mod1",SFP shift (Blackhole extension),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x95,149,SFPLUTFP32,sfpu,"lreg_dest,instr_mod1",SFP FP32 LUT-based op,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa0,160,ATGETM,atomic,mutex_index,Acquire mutex,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa1,161,ATRELM,atomic,mutex_index,Release mutex,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa2,162,STALLWAIT,sync,"stall_res,wait_res",Stall/wait barrier,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa3,163,SEMINIT,sync,"max_value,init_value,sem_sel",Initialise semaphore,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa4,164,SEMPOST,sync,sem_sel,Post (increment) semaphore,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa5,165,SEMGET,sync,sem_sel,Get (decrement) semaphore,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xa6,166,SEMWAIT,sync,"stall_res,sem_sel,wait_cond",Wait on semaphore,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb0,176,WRCFG,control,"gpr_addr,cfg_reg",Write config-space register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb1,177,RDCFG,control,"gpr_addr,cfg_reg",Read config-space register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb2,178,SETC16,control,"setc16_reg,setc16_value",Set 16-bit config register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb3,179,RMWCIB0,control,operand24,Read-modify-write config IB lane 0,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb4,180,RMWCIB1,control,operand24,Read-modify-write config IB lane 1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb5,181,RMWCIB2,control,operand24,Read-modify-write config IB lane 2,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0xb6,182,RMWCIB3,control,operand24,Read-modify-write config IB lane 3,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h

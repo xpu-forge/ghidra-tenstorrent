@@ -6,7 +6,7 @@
 - JDK 21 (Temurin recommended).
 - Gradle 8.5+ (Ghidra's `buildExtension.gradle` brings its own toolchain
   configuration, but a top-level Gradle install is convenient).
-- Python 3.12+ for scripts/tests.
+- Python 3.9+ for scripts/tests.
 
 ## Scope
 
@@ -18,18 +18,45 @@ board firmware reverse-engineering session typically uses *both* this
 module (for engine kernels and replay/MOP buffers) and the RISC-V module
 (for the baby-core ELFs that drive them).
 
+## Iteration playbook
+
+
+
+```
+1. Find unknown bytes: run reference disassembler on the same bytes
+   (for Tensix: round-trip captured INSTRN_BUF bytes through the
+   TT_OP_<MNEMONIC>(...) encoder macros in ckernel_ops.h)
+2. Match encoding from docs/opcodes.csv and docs/ENCODING.md
+3. Add constructor to the appropriate topic .sinc file
+4. Update docs/opcodes.csv with the new entry
+5. Recompile: $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
+6. Run DumpUnknown.java headless to confirm UNKNOWN count dropped
+7. Add binary to tests/corpus/ for regression
+```
+
+`$GHIDRA_INSTALL_DIR=/opt/ghidra_12.0.4_PUBLIC`
+
 ## Layout reminders
 
-The Sleigh module follows Ghidra's standard `Ghidra/Processors/<Name>/`
-convention, flattened into this repo's `data/languages/`. Per-generation
-slaspecs `@include` the shared `tensix_base.sinc`.
+The Sleigh module is organised in the Phase 2 topic-file pattern. The
+shared register / token / pcodeop scaffold lives in
+`tensix_base.sinc`, and per-topic constructor files are included by each
+per-generation slaspec:
+
+```
+tensix_grayskull.slaspec
+tensix_wormhole.slaspec     -> @include base + topic files
+tensix_blackhole.slaspec
+```
 
 When adding a new generation (e.g. Quasar):
 
 1. Add a `<language>` entry to `data/languages/tensix.ldefs`.
-2. Add a new `tensix_<gen>.slaspec` that `@include`s `tensix_base.sinc`.
-3. Re-run `sleigh -a data/languages` to confirm the spec compiles.
-4. Update `README.md` table and `TensixAnalyzer.canAnalyze` if needed.
+2. Add a new `tensix_<gen>.slaspec` that `@include`s `tensix_base.sinc`
+   and the relevant topic files.
+3. If gen-specific opcodes exist, create `tensix_<gen>.sinc`.
+4. Re-run `sleigh -a data/languages` to confirm the spec compiles.
+5. Update `README.md` table and `TensixAnalyzer.canAnalyze` if needed.
 
 ## Common Gradle tasks
 
@@ -64,15 +91,14 @@ macro:
 That gives you everything Sleigh needs. The per-generation copies live at:
 
 ```
-tt_metal/tt-llk/tt_llk_grayskull/common/inc/ckernel_ops.h
-tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
-tt_metal/tt-llk/tt_llk_blackhole/common/inc/ckernel_ops.h
-tt_metal/tt-llk/tt_llk_quasar/common/inc/ckernel_ops.h
+tt_metal/hw/inc/grayskull/common/inc/ckernel_ops.h
+tt_metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+tt_metal/hw/inc/blackhole/common/inc/ckernel_ops.h
 ```
 
 Useful adjuncts:
 
-- `tt-metal/tt_metal/hw/inc/<arch>/tensix.h` and `tensix_types.h` — register
+- `tt_metal/hw/inc/<arch>/tensix.h` and `tensix_types.h` — register
   groupings, address-mode tables, RWC bit meanings.
 - `tt-mlir` lowering passes — show which engine sequences correspond to
   which high-level MLIR ops (matmul, softmax, layernorm).
@@ -92,16 +118,60 @@ Useful adjuncts:
 `.github/workflows/release.yml` runs on `v*` tags and creates a GitHub
 release with the extension ZIP and SHA256SUMS.
 
-## Suggested first follow-ups
+## Adding a New Instruction
 
-1. Expand `tensix_base.sinc` operand printing for `MVMUL` so the `dst`
-   field is shown as `dst[N]` and the `clear_dvalid` / `instr_mod19`
-   fields print symbolically (matching tt-metal's `p_setrwc::CLR_*`
-   enum names).
-2. Add UNPACR / PACR mod-field tables — they're large and mostly shared
-   across generations, but worth getting right because most Tensix kernels
-   are bracketed by them.
-3. Wire up SFPU sub-opcodes (SFPMOV, SFPMAD, SFPCAST, SFPLUT*) — they
-   share the opcode byte and disambiguate on `instr_mod0` / `instr_mod1`.
-4. Teach `TensixAnalyzer` to detect MOP / REPLAY blocks and emit
-   pre-expanded virtual listings.
+1. **Identify the opcode** — look up `TT_OP_<MNEMONIC>(...)` in
+   `tt_metal/hw/inc/<arch>/common/inc/ckernel_ops.h`. The first argument
+   to the inner `TT_OP(...)` macro is the 8-bit opcode byte; the second
+   is the operand-packing expression.
+2. **Choose the .sinc file**:
+   - orchestration / control: `tensix_orchestration.sinc`
+   - MATH (matrix / convolution / pool): `tensix_matrix.sinc`
+   - elementwise + tile mover: `tensix_elw.sinc`
+   - SFPU vector: `tensix_sfpu.sinc`
+   - PACK / UNPACK / ADC / SETASHRM*: `tensix_pack_unpack.sinc`
+   - sync / atomic / DMA-reg ALU / config: `tensix_misc.sinc`
+3. **Write the constructor:**
+
+```sleigh
+:NEW_INST field_a, field_b
+        is opcode=0xNN & field_a & field_b {
+    TensixSomePcodeop(field_a:N, field_b:N);
+}
+```
+
+4. **Update `docs/opcodes.csv`** with the new opcode row.
+5. **Recompile Sleigh:** `$GHIDRA_INSTALL_DIR/support/sleigh -a data/languages`
+6. **Test:** add a hand-rolled binary to `tests/corpus/` and re-run
+   `python3 scripts/decode_coverage.py tests/corpus/` — the unknown count
+   for that opcode should drop to 0.
+
+## Debugging Tips
+
+### Sleigh compilation errors
+
+Common issues:
+- **"Constraining currently undefined operand: opcode"** — the constructor
+  display section uses a field name that's not on its operand list. Either
+  rename the displayed token (e.g. `operand24` instead of `opcode`) or add
+  the field to the operand list.
+- **"duplicate constructor"** — two constructors match the same bit
+  pattern; constrain on more fields, or differentiate the opcode byte.
+- **"token not consumed"** — Tensix uses a single 32-bit token so this is
+  rare here; if it happens, ensure your constructor's `is` clause covers
+  enough fields to make the pattern unambiguous.
+
+### Unknown instructions in real binaries
+
+```bash
+# Frequency across the corpus
+python3 scripts/opcode_frequency.py tests/corpus/
+
+# Per-file decode rate
+python3 scripts/decode_coverage.py tests/corpus/
+```
+
+## Commit Guidelines
+
+- Run `python3 -m pytest tests/ -v` and `sleigh -a data/languages` before
+  committing
