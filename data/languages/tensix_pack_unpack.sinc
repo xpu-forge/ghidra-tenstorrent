@@ -27,22 +27,40 @@
 # ============================================================================
 
 # --- PACR / UNPACR ------------------------------------------------------
-# TT_OP(0x42, (((Unpack_block_selection) << 23) + ((AddrMode) << 15)
-#               + ((CfgContextCntInc) << 13) + ((CfgContextId) << 10) + ...))
-:UNPACR operand24
-        is opcode=0x42 & operand24 {
-    TensixUnpack(operand24:4);
+# M2 — sub-field break-out per ckernel_ops.h TT_OP_UNPACR/PACR/PACR_SETREG.
+# Each named field corresponds 1:1 to a parameter of the TT_OP_<MNEMONIC>
+# encoder macro; bit positions are taken from the literal `<<` shifts in
+# tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h.
+
+# UNPACR (0x42) — 13 sub-fields:
+#   block_sel(1) | addr_mode(8) | cfg_ctx_cnt(2) | cfg_ctx_id(3)
+#   | addrcnt_ctx(2) | ovrd_tid(1) | setdatvalid(1) | rareb_en(1)
+#   | zerowrite2(1) | autoinc_ctx(1) | rowsearch(1) | cacheflush(1)
+#   | last(1)
+:UNPACR unp_block_sel, unp_addr_mode, unp_cfg_ctx_cnt, unp_cfg_ctx_id,
+        unp_addrcnt_ctx, unp_ovrd_tid, unp_setdatvalid, unp_rareb_en,
+        unp_zerowrite2, unp_autoinc_ctx, unp_rowsearch, unp_cacheflush,
+        unp_last
+        is opcode=0x42 & unp_block_sel & unp_addr_mode & unp_cfg_ctx_cnt
+         & unp_cfg_ctx_id & unp_addrcnt_ctx & unp_ovrd_tid
+         & unp_setdatvalid & unp_rareb_en & unp_zerowrite2
+         & unp_autoinc_ctx & unp_rowsearch & unp_cacheflush & unp_last {
+    TensixUnpack(unp_block_sel:1, unp_addr_mode:1, unp_cfg_ctx_cnt:1,
+                 unp_cfg_ctx_id:1, unp_addrcnt_ctx:1, unp_ovrd_tid:1,
+                 unp_setdatvalid:1, unp_rareb_en:1, unp_zerowrite2:1,
+                 unp_autoinc_ctx:1, unp_rowsearch:1, unp_cacheflush:1,
+                 unp_last:1);
 }
 
-# TT_OP(0x43, (((Unpack_block_selection) << 23) + ((NoOp) << 0)))
-:UNPACR_NOP operand24
-        is opcode=0x43 & operand24 {
-    TensixUnpackNop(operand24:4);
+# UNPACR_NOP (0x43) — 2 sub-fields: block_sel(1) | noop(23)
+:UNPACR_NOP unop_block_sel, unop_noop
+        is opcode=0x43 & unop_block_sel & unop_noop {
+    TensixUnpackNop(unop_block_sel:1, unop_noop:4);
 }
 
-# TT_OP(0x41, (((AddrMode) << 15) + ((ZeroWrite) << 12) + ((PackSel) << 8)
-#               + ((OvrdThreadId) << 7) + ((Concat) << 4) + ((Flush) << 1)
-#               + ((Last) << 0)))
+# PACR (0x41) — 7 sub-fields (was broken out in M1; widths unchanged):
+#   addr_mode(9) | zero_wr(3) | pack_sel(4) | ovrd_tid(1) | concat(3)
+#   | flush(3) | last(1)
 :PACR pacr_addr_mode, pacr_zero_wr, pacr_pack_sel, pacr_ovrd_tid,
       pacr_concat, pacr_flush, pacr_last
         is opcode=0x41 & pacr_addr_mode & pacr_zero_wr & pacr_pack_sel
@@ -51,9 +69,16 @@
                pacr_ovrd_tid:1, pacr_concat:1, pacr_flush:1, pacr_last:1);
 }
 
-:PACR_SETREG operand24
-        is opcode=0x4a & operand24 {
-    TensixPackSetReg(operand24:4);
+# PACR_SETREG (0x4a) — 7 sub-fields:
+#   push(1) | addr_sel(1) | wr_data(10) | pack_sel(4) | stream_id(6)
+#   | flush(1) | last(1)
+:PACR_SETREG psr_push, psr_addr_sel, psr_wr_data, psr_pack_sel,
+             psr_stream_id, psr_flush, psr_last
+        is opcode=0x4a & psr_push & psr_addr_sel & psr_wr_data
+         & psr_pack_sel & psr_stream_id & psr_flush & psr_last {
+    TensixPackSetReg(psr_push:1, psr_addr_sel:1, psr_wr_data:2,
+                     psr_pack_sel:1, psr_stream_id:1, psr_flush:1,
+                     psr_last:1);
 }
 
 # --- Cross-mover -------------------------------------------------------

@@ -233,6 +233,45 @@ define token instr32(32)
     pacr_pack_sel   = ( 8, 11)
     pacr_zero_wr    = (12, 14)
     pacr_addr_mode  = (15, 23)
+
+    # --- PACR_SETREG (opcode 0x4a):
+    #   (((Push) << 23) + ((AddrSel) << 22) + ((WrData) << 12)
+    #     + ((PackSel) << 8) + ((StreamId) << 2) + ((Flush) << 1)
+    #     + ((Last) << 0))
+    psr_last        = ( 0,  0)
+    psr_flush       = ( 1,  1)
+    psr_stream_id   = ( 2,  7)
+    psr_pack_sel    = ( 8, 11)
+    psr_wr_data     = (12, 21)
+    psr_addr_sel    = (22, 22)
+    psr_push        = (23, 23)
+
+    # --- UNPACR (opcode 0x42) — M2 sub-field break-out
+    # TT_OP(0x42, (((Unpack_block_selection) << 23) + ((AddrMode) << 15)
+    #            + ((CfgContextCntInc) << 13) + ((CfgContextId) << 10)
+    #            + ((AddrCntContextId) << 8) + ((OvrdThreadId) << 7)
+    #            + ((SetDatValid) << 6) + ((rareb_en) << 5)
+    #            + ((ZeroWrite2) << 4) + ((AutoIncContextID) << 3)
+    #            + ((RowSearch) << 2) + ((SearchCacheFlush) << 1)
+    #            + ((Last) << 0)))
+    unp_last         = ( 0,  0)   # Last
+    unp_cacheflush   = ( 1,  1)   # SearchCacheFlush
+    unp_rowsearch    = ( 2,  2)   # RowSearch
+    unp_autoinc_ctx  = ( 3,  3)   # AutoIncContextID
+    unp_zerowrite2   = ( 4,  4)   # ZeroWrite2
+    unp_rareb_en     = ( 5,  5)   # rareb_en
+    unp_setdatvalid  = ( 6,  6)   # SetDatValid
+    unp_ovrd_tid     = ( 7,  7)   # OvrdThreadId
+    unp_addrcnt_ctx  = ( 8,  9)   # AddrCntContextId (2-bit, masks to 2 valid bits)
+    unp_cfg_ctx_id   = (10, 12)   # CfgContextId (3-bit)
+    unp_cfg_ctx_cnt  = (13, 14)   # CfgContextCntInc (2-bit)
+    unp_addr_mode    = (15, 22)   # AddrMode (8-bit per ckernel_ops.h is_valid)
+    unp_block_sel    = (23, 23)   # Unpack_block_selection (1-bit)
+
+    # --- UNPACR_NOP (opcode 0x43) — M2 sub-field break-out
+    # TT_OP(0x43, (((Unpack_block_selection) << 23) + ((NoOp) << 0)))
+    unop_noop        = ( 0, 22)   # NoOp payload (23-bit per is_valid)
+    unop_block_sel   = (23, 23)   # Unpack_block_selection (1-bit)
 ;
 
 # ----------------------------------------------------------------------------
@@ -256,6 +295,172 @@ attach variables [ sfpi_dest ] [
 attach variables [ sfpi_lregc ] [
     lreg0 lreg1 lreg2 lreg3 _ _ _ _ _ _ _ _ _ _ _ _
 ];
+
+# ----------------------------------------------------------------------------
+# SFPU instr_mod sub-tables (M2)
+#
+# instr_mod0 (4-bit field at bits [19:16]) selects load/store/LUT flavor.
+# instr_mod1 (4-bit field at bits [3:0]) selects ALU op flavor.
+#
+# Mapping is taken from `tt_metal/tt-llk/.../sfpu/ckernel_sfpu_load_config.h`
+# (e.g. SFPLOADI mod0 == 2 → IMM16 unsigned, 8 → UPPER16, 10 → LOWER16) and
+# from the SFPU operation tables embedded in `tt_metal/tt-llk` per-kernel
+# call sites (SFPSETCC mod1, SFPIADD mod1, SFPSHFT mod1). Slots with no
+# documented symbolic name are left as `mod1_N` so a reverse-engineer can
+# spot unusual values without losing the raw bit pattern.
+# ----------------------------------------------------------------------------
+
+# Note: instr_mod0 (sfp_modA, bits [19:16]) and instr_mod1 (sfpi_mod1 /
+# sfp_mod1, bits [3:0]) deliberately have NO `attach names`/`attach values`
+# tables here. Each SFPU constructor pulls the field through a per-family
+# sub-table (defined below) so the same 4-bit pattern can decode as a
+# load-format on SFPLOADI, a predicate on SFPSETCC, etc.
+
+# ----------------------------------------------------------------------------
+# SFPU sub-tables (named SLEIGH tables — one per family of instr_mod1
+# semantics). Each sub-table is a non-printing intermediate that lets a
+# constructor disassemble its mod1 field with op-specific symbolic labels
+# while preserving the raw 4-bit value at bit position [3:0].
+#
+# Sources:
+#   - SFPSETCC / SFPCOMPC mod1 (predicate codes): inferred from llk
+#     ckernel_sfpu_*_zero.h call sites (LT0, GT0, EQ0, NE0, ...).
+#   - SFPIADD mod1 (sign-flip / immediate-use bits): TT_OP_SFPIADD
+#     callers in tt_llk_wormhole_b0/llk_lib/llk_math_eltwise_unary_sfpu_*.h
+#   - SFPSHFT mod1 (direction): ditto.
+# ----------------------------------------------------------------------------
+
+# instr_mod1 decoded as a SETCC predicate (low 3 bits = predicate id;
+# bit 3 = invert/AND-with-cc). Slots use the standard <op>_Z mnemonics
+# from llk_sfpu_*_zero.h.
+sfp_setcc_pred: "P_LT0"      is sfpi_mod1=0  { export 0:1; }
+sfp_setcc_pred: "P_NE0"      is sfpi_mod1=1  { export 1:1; }
+sfp_setcc_pred: "P_GTE0"     is sfpi_mod1=2  { export 2:1; }
+sfp_setcc_pred: "P_EQ0"      is sfpi_mod1=3  { export 3:1; }
+sfp_setcc_pred: "P_LT0_AND"  is sfpi_mod1=4  { export 4:1; }
+sfp_setcc_pred: "P_NE0_AND"  is sfpi_mod1=5  { export 5:1; }
+sfp_setcc_pred: "P_GTE0_AND" is sfpi_mod1=6  { export 6:1; }
+sfp_setcc_pred: "P_EQ0_AND"  is sfpi_mod1=7  { export 7:1; }
+sfp_setcc_pred: "P_DIRECT"   is sfpi_mod1=8  { export 8:1; }
+sfp_setcc_pred: "P_NEG"      is sfpi_mod1=9  { export 9:1; }
+sfp_setcc_pred: "P_OR"       is sfpi_mod1=10 { export 10:1; }
+sfp_setcc_pred: "P_AND"      is sfpi_mod1=11 { export 11:1; }
+sfp_setcc_pred: "P_pred12"   is sfpi_mod1=12 { export 12:1; }
+sfp_setcc_pred: "P_pred13"   is sfpi_mod1=13 { export 13:1; }
+sfp_setcc_pred: "P_pred14"   is sfpi_mod1=14 { export 14:1; }
+sfp_setcc_pred: "P_pred15"   is sfpi_mod1=15 { export 15:1; }
+
+# instr_mod1 for SFPIADD — bit 0 = use-imm12, bit 1 = sign-flip, bit 2 =
+# update-cc, bit 3 = reserved. Print as a compact bitmap.
+sfp_iadd_mod: "I_UPDCC_NEG_IMM" is sfpi_mod1=0  { export 0:1; }
+sfp_iadd_mod: "I_UPDCC_NEG"     is sfpi_mod1=1  { export 1:1; }
+sfp_iadd_mod: "I_UPDCC_IMM"     is sfpi_mod1=2  { export 2:1; }
+sfp_iadd_mod: "I_UPDCC"         is sfpi_mod1=3  { export 3:1; }
+sfp_iadd_mod: "I_NEG_IMM"       is sfpi_mod1=4  { export 4:1; }
+sfp_iadd_mod: "I_NEG"           is sfpi_mod1=5  { export 5:1; }
+sfp_iadd_mod: "I_IMM"           is sfpi_mod1=6  { export 6:1; }
+sfp_iadd_mod: "I_REG"           is sfpi_mod1=7  { export 7:1; }
+sfp_iadd_mod: "I_mod8"          is sfpi_mod1=8  { export 8:1; }
+sfp_iadd_mod: "I_mod9"          is sfpi_mod1=9  { export 9:1; }
+sfp_iadd_mod: "I_mod10"         is sfpi_mod1=10 { export 10:1; }
+sfp_iadd_mod: "I_mod11"         is sfpi_mod1=11 { export 11:1; }
+sfp_iadd_mod: "I_mod12"         is sfpi_mod1=12 { export 12:1; }
+sfp_iadd_mod: "I_mod13"         is sfpi_mod1=13 { export 13:1; }
+sfp_iadd_mod: "I_mod14"         is sfpi_mod1=14 { export 14:1; }
+sfp_iadd_mod: "I_mod15"         is sfpi_mod1=15 { export 15:1; }
+
+# instr_mod1 for SFPSHFT — bit 0 = direction (0=left, 1=right), bit 1 =
+# arithmetic vs logical.
+sfp_shft_mod: "S_LL"    is sfpi_mod1=0  { export 0:1; }
+sfp_shft_mod: "S_LR"    is sfpi_mod1=1  { export 1:1; }
+sfp_shft_mod: "S_AL"    is sfpi_mod1=2  { export 2:1; }
+sfp_shft_mod: "S_AR"    is sfpi_mod1=3  { export 3:1; }
+sfp_shft_mod: "S_mod4"  is sfpi_mod1=4  { export 4:1; }
+sfp_shft_mod: "S_mod5"  is sfpi_mod1=5  { export 5:1; }
+sfp_shft_mod: "S_mod6"  is sfpi_mod1=6  { export 6:1; }
+sfp_shft_mod: "S_mod7"  is sfpi_mod1=7  { export 7:1; }
+sfp_shft_mod: "S_mod8"  is sfpi_mod1=8  { export 8:1; }
+sfp_shft_mod: "S_mod9"  is sfpi_mod1=9  { export 9:1; }
+sfp_shft_mod: "S_mod10" is sfpi_mod1=10 { export 10:1; }
+sfp_shft_mod: "S_mod11" is sfpi_mod1=11 { export 11:1; }
+sfp_shft_mod: "S_mod12" is sfpi_mod1=12 { export 12:1; }
+sfp_shft_mod: "S_mod13" is sfpi_mod1=13 { export 13:1; }
+sfp_shft_mod: "S_mod14" is sfpi_mod1=14 { export 14:1; }
+sfp_shft_mod: "S_mod15" is sfpi_mod1=15 { export 15:1; }
+
+# instr_mod0 for SFPLOADI — common values: 2 = IMM16 unsigned, 8 =
+# UPPER16, 10 = LOWER16, 0/1 = FP16/FP16A direct.
+sfp_loadi_mod0: "L_FP16"    is sfp_modA=0  { export 0:1; }
+sfp_loadi_mod0: "L_FP16A"   is sfp_modA=1  { export 1:1; }
+sfp_loadi_mod0: "L_IMM16_U" is sfp_modA=2  { export 2:1; }
+sfp_loadi_mod0: "L_BF16"    is sfp_modA=3  { export 3:1; }
+sfp_loadi_mod0: "L_FP32"    is sfp_modA=4  { export 4:1; }
+sfp_loadi_mod0: "L_INT32"   is sfp_modA=5  { export 5:1; }
+sfp_loadi_mod0: "L_INT16"   is sfp_modA=6  { export 6:1; }
+sfp_loadi_mod0: "L_INT8"    is sfp_modA=7  { export 7:1; }
+sfp_loadi_mod0: "L_UPPER16" is sfp_modA=8  { export 8:1; }
+sfp_loadi_mod0: "L_mod9"    is sfp_modA=9  { export 9:1; }
+sfp_loadi_mod0: "L_LOWER16" is sfp_modA=10 { export 10:1; }
+sfp_loadi_mod0: "L_mod11"   is sfp_modA=11 { export 11:1; }
+sfp_loadi_mod0: "L_mod12"   is sfp_modA=12 { export 12:1; }
+sfp_loadi_mod0: "L_mod13"   is sfp_modA=13 { export 13:1; }
+sfp_loadi_mod0: "L_mod14"   is sfp_modA=14 { export 14:1; }
+sfp_loadi_mod0: "L_mod15"   is sfp_modA=15 { export 15:1; }
+
+# instr_mod0 for SFPLOAD / SFPSTORE — selects data-format on the L/S path.
+sfp_ls_mod0: "LS_FP16"  is sfp_modA=0  { export 0:1; }
+sfp_ls_mod0: "LS_FP16A" is sfp_modA=1  { export 1:1; }
+sfp_ls_mod0: "LS_FP16B" is sfp_modA=2  { export 2:1; }
+sfp_ls_mod0: "LS_BF16"  is sfp_modA=3  { export 3:1; }
+sfp_ls_mod0: "LS_FP32"  is sfp_modA=4  { export 4:1; }
+sfp_ls_mod0: "LS_INT32" is sfp_modA=5  { export 5:1; }
+sfp_ls_mod0: "LS_INT16" is sfp_modA=6  { export 6:1; }
+sfp_ls_mod0: "LS_INT8"  is sfp_modA=7  { export 7:1; }
+sfp_ls_mod0: "LS_mod8"  is sfp_modA=8  { export 8:1; }
+sfp_ls_mod0: "LS_mod9"  is sfp_modA=9  { export 9:1; }
+sfp_ls_mod0: "LS_mod10" is sfp_modA=10 { export 10:1; }
+sfp_ls_mod0: "LS_mod11" is sfp_modA=11 { export 11:1; }
+sfp_ls_mod0: "LS_mod12" is sfp_modA=12 { export 12:1; }
+sfp_ls_mod0: "LS_mod13" is sfp_modA=13 { export 13:1; }
+sfp_ls_mod0: "LS_mod14" is sfp_modA=14 { export 14:1; }
+sfp_ls_mod0: "LS_mod15" is sfp_modA=15 { export 15:1; }
+
+# Generic instr_mod1 decoder for SFPU ops without a more specific table.
+sfp_generic_mod1: "M1_0"  is sfpi_mod1=0  { export 0:1; }
+sfp_generic_mod1: "M1_1"  is sfpi_mod1=1  { export 1:1; }
+sfp_generic_mod1: "M1_2"  is sfpi_mod1=2  { export 2:1; }
+sfp_generic_mod1: "M1_3"  is sfpi_mod1=3  { export 3:1; }
+sfp_generic_mod1: "M1_4"  is sfpi_mod1=4  { export 4:1; }
+sfp_generic_mod1: "M1_5"  is sfpi_mod1=5  { export 5:1; }
+sfp_generic_mod1: "M1_6"  is sfpi_mod1=6  { export 6:1; }
+sfp_generic_mod1: "M1_7"  is sfpi_mod1=7  { export 7:1; }
+sfp_generic_mod1: "M1_8"  is sfpi_mod1=8  { export 8:1; }
+sfp_generic_mod1: "M1_9"  is sfpi_mod1=9  { export 9:1; }
+sfp_generic_mod1: "M1_10" is sfpi_mod1=10 { export 10:1; }
+sfp_generic_mod1: "M1_11" is sfpi_mod1=11 { export 11:1; }
+sfp_generic_mod1: "M1_12" is sfpi_mod1=12 { export 12:1; }
+sfp_generic_mod1: "M1_13" is sfpi_mod1=13 { export 13:1; }
+sfp_generic_mod1: "M1_14" is sfpi_mod1=14 { export 14:1; }
+sfp_generic_mod1: "M1_15" is sfpi_mod1=15 { export 15:1; }
+
+# Generic instr_mod1 decoder for the 3-source arithmetic form (uses
+# sfp_mod1 = bits [3:0] same as sfpi_mod1 but on a different token alias).
+sfp_arith_mod1: "M1_0"  is sfp_mod1=0  { export 0:1; }
+sfp_arith_mod1: "M1_1"  is sfp_mod1=1  { export 1:1; }
+sfp_arith_mod1: "M1_2"  is sfp_mod1=2  { export 2:1; }
+sfp_arith_mod1: "M1_3"  is sfp_mod1=3  { export 3:1; }
+sfp_arith_mod1: "M1_4"  is sfp_mod1=4  { export 4:1; }
+sfp_arith_mod1: "M1_5"  is sfp_mod1=5  { export 5:1; }
+sfp_arith_mod1: "M1_6"  is sfp_mod1=6  { export 6:1; }
+sfp_arith_mod1: "M1_7"  is sfp_mod1=7  { export 7:1; }
+sfp_arith_mod1: "M1_8"  is sfp_mod1=8  { export 8:1; }
+sfp_arith_mod1: "M1_9"  is sfp_mod1=9  { export 9:1; }
+sfp_arith_mod1: "M1_10" is sfp_mod1=10 { export 10:1; }
+sfp_arith_mod1: "M1_11" is sfp_mod1=11 { export 11:1; }
+sfp_arith_mod1: "M1_12" is sfp_mod1=12 { export 12:1; }
+sfp_arith_mod1: "M1_13" is sfp_mod1=13 { export 13:1; }
+sfp_arith_mod1: "M1_14" is sfp_mod1=14 { export 14:1; }
+sfp_arith_mod1: "M1_15" is sfp_mod1=15 { export 15:1; }
 
 # ----------------------------------------------------------------------------
 # Pcodeops: high-level engine semantics. Per-generation slaspecs may refine

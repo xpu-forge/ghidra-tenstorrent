@@ -13,7 +13,16 @@
 #
 # Source: tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
 #
-# Covered (M1):
+# M2: every SFPU constructor now plumbs its instr_mod0 / instr_mod1 nibble
+# through a named sub-table defined in tensix_base.sinc (sfp_loadi_mod0,
+# sfp_ls_mod0, sfp_setcc_pred, sfp_iadd_mod, sfp_shft_mod, sfp_generic_mod1,
+# sfp_arith_mod1). Each sub-table pretty-prints the 4-bit value with a
+# semantically-meaningful label so disassembly listings show e.g.
+#   SFPSETCC P_LT0, ...
+# instead of
+#   SFPSETCC 0x0, ...
+#
+# Covered (M1 + M2):
 #   SFPLOAD       0x70    SFPSTORE     0x72    SFPLUT       0x73
 #   SFPLOADI      0x71    SFPLOADMACRO 0x93
 #   SFPADDI       0x75    SFPMULI      0x74
@@ -33,203 +42,209 @@
 # ============================================================================
 
 # --- Load/Store form ----------------------------------------------------
-:SFPLOAD sfp_lreg, sfp_modA, sfp_addrmode, sfp_dst14
-        is opcode=0x70 & sfp_lreg & sfp_modA & sfp_addrmode & sfp_dst14 {
-    TensixSfpuLoad(sfp_lreg:1, sfp_modA:1, sfp_addrmode:1, sfp_dst14:2);
+# SFPLOAD / SFPSTORE: instr_mod0 nibble selects the in-DEST data format.
+# Sub-table sfp_ls_mod0 maps it to LS_<format>.
+:SFPLOAD sfp_lreg, sfp_ls_mod0, sfp_addrmode, sfp_dst14
+        is opcode=0x70 & sfp_lreg & sfp_ls_mod0 & sfp_addrmode & sfp_dst14 {
+    TensixSfpuLoad(sfp_lreg:1, sfp_ls_mod0, sfp_addrmode:1, sfp_dst14:2);
 }
 
-:SFPSTORE sfp_lreg, sfp_modA, sfp_addrmode, sfp_dst14
-        is opcode=0x72 & sfp_lreg & sfp_modA & sfp_addrmode & sfp_dst14 {
-    TensixSfpuStore(sfp_lreg:1, sfp_modA:1, sfp_addrmode:1, sfp_dst14:2);
+:SFPSTORE sfp_lreg, sfp_ls_mod0, sfp_addrmode, sfp_dst14
+        is opcode=0x72 & sfp_lreg & sfp_ls_mod0 & sfp_addrmode & sfp_dst14 {
+    TensixSfpuStore(sfp_lreg:1, sfp_ls_mod0, sfp_addrmode:1, sfp_dst14:2);
 }
 
-:SFPLUT sfp_lreg, sfp_modA, sfp_dst14
-        is opcode=0x73 & sfp_lreg & sfp_modA & sfp_dst14 {
-    TensixSfpuLut(sfp_lreg:1, sfp_modA:1, sfp_dst14:2);
+# SFPLUT: no sfpu_addr_mode in the encoder, just lreg_ind/instr_mod0/dest.
+:SFPLUT sfp_lreg, sfp_ls_mod0, sfp_dst14
+        is opcode=0x73 & sfp_lreg & sfp_ls_mod0 & sfp_dst14 {
+    TensixSfpuLut(sfp_lreg:1, sfp_ls_mod0, sfp_dst14:2);
 }
 
-:SFPLOADMACRO sfp_lreg, sfp_modA, sfp_addrmode, sfp_dst14
-        is opcode=0x93 & sfp_lreg & sfp_modA & sfp_addrmode & sfp_dst14 {
-    TensixSfpuLoad(sfp_lreg:1, sfp_modA:1, sfp_addrmode:1, sfp_dst14:2);
+:SFPLOADMACRO sfp_lreg, sfp_ls_mod0, sfp_addrmode, sfp_dst14
+        is opcode=0x93 & sfp_lreg & sfp_ls_mod0 & sfp_addrmode & sfp_dst14 {
+    TensixSfpuLoad(sfp_lreg:1, sfp_ls_mod0, sfp_addrmode:1, sfp_dst14:2);
 }
 
 # --- Immediate-form ALU (LOADI / ADDI / MULI) ---------------------------
-# SFPLOADI layout matches SFPLOAD (lreg_ind/instr_mod0/imm16)
-:SFPLOADI sfp_lreg, sfp_modA, sfp_addrmode, sfp_dst14
-        is opcode=0x71 & sfp_lreg & sfp_modA & sfp_addrmode & sfp_dst14 {
-    TensixSfpuLoadI(sfp_lreg:1, sfp_modA:1, sfp_addrmode:1, sfp_dst14:2);
+# SFPLOADI mod0: 2=IMM16_U, 8=UPPER16, 10=LOWER16 (per ckernel_sfpu_load_config.h).
+:SFPLOADI sfp_lreg, sfp_loadi_mod0, sfp_addrmode, sfp_dst14
+        is opcode=0x71 & sfp_lreg & sfp_loadi_mod0 & sfp_addrmode & sfp_dst14 {
+    TensixSfpuLoadI(sfp_lreg:1, sfp_loadi_mod0, sfp_addrmode:1, sfp_dst14:2);
 }
 
 # SFPADDI / SFPMULI: (((imm16_math) << 8) + ((lreg_dest) << 4) + ((instr_mod1) << 0))
-:SFPADDI operand24
-        is opcode=0x75 & operand24 {
-    TensixSfpuLoadI(operand24:4);
+:SFPADDI sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x75 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLoadI(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPMULI operand24
-        is opcode=0x74 & operand24 {
-    TensixSfpuLoadI(operand24:4);
+:SFPMULI sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x74 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLoadI(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
 # --- 3-source arithmetic (SFPMAD/SFPADD/SFPMUL) -------------------------
 # (((lreg_src_a) << 16) + ((lreg_src_b) << 12) + ((lreg_src_c) << 8)
 #   + ((lreg_dest) << 4) + ((instr_mod1) << 0))
-:SFPMAD sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_mod1
-        is opcode=0x84 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_mod1 {
-    TensixSfpuMad(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_mod1:1);
+:SFPMAD sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_arith_mod1
+        is opcode=0x84 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_arith_mod1 {
+    TensixSfpuMad(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_arith_mod1);
 }
 
-:SFPADD sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_mod1
-        is opcode=0x85 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_mod1 {
-    TensixSfpuAdd(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_mod1:1);
+:SFPADD sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_arith_mod1
+        is opcode=0x85 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_arith_mod1 {
+    TensixSfpuAdd(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_arith_mod1);
 }
 
-:SFPMUL sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_mod1
-        is opcode=0x86 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_mod1 {
-    TensixSfpuMul(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_mod1:1);
+:SFPMUL sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_arith_mod1
+        is opcode=0x86 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_arith_mod1 {
+    TensixSfpuMul(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_arith_mod1);
 }
 
 # --- Single-source ALU (SFPMOV / SFPABS / SFPAND / SFPOR / SFPNOT / etc.)
 # Shared 4-field layout: imm12_math, lreg_c, lreg_dest, instr_mod1.
-:SFPMOV  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x7c & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuMov(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPMOV  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x7c & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuMov(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPABS  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x7d & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPABS  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x7d & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPAND  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x7e & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPAND  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x7e & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPOR   sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x7f & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPOR   sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x7f & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPNOT  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x80 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPNOT  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x80 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPLZ   sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x81 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPLZ   sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x81 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPXOR  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x8d & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPXOR  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x8d & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
 # --- Shifts -------------------------------------------------------------
-:SFPSHFT  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x7a & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+# SFPSHFT instr_mod1 uses the sfp_shft_mod sub-table (direction + arith/logical).
+:SFPSHFT  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_shft_mod
+        is opcode=0x7a & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_shft_mod {
+    TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_shft_mod);
 }
 
-:SFPSHFT2 sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x94 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPSHFT2 sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_shft_mod
+        is opcode=0x94 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_shft_mod {
+    TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_shft_mod);
 }
 
 # --- Integer add / divide-by-power-of-two -------------------------------
-:SFPIADD  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x79 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+# SFPIADD instr_mod1 encodes sign-flip / immediate-use / update-cc bits.
+:SFPIADD  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_iadd_mod
+        is opcode=0x79 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_iadd_mod {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_iadd_mod);
 }
 
-:SFPDIVP2 sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x76 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPDIVP2 sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x76 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
 # --- Exponent / mantissa extraction -------------------------------------
-:SFPEXEXP  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x77 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPEXEXP  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x77 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPEXMAN  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x78 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPEXMAN  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x78 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPSETEXP sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x82 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPSETEXP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x82 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPSETMAN sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x83 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPSETMAN sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x83 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPSETSGN sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x89 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPSETSGN sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x89 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
 # --- Condition-code stack -----------------------------------------------
-:SFPPUSHC sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x87 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPPUSHC sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x87 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPPOPC  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x88 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPPOPC  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x88 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPENCC  sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x8a & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPENCC  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
+        is opcode=0x8a & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
+    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
 }
 
-:SFPCOMPC sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x8b & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPCOMPC sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
+        is opcode=0x8b & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
+    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
 }
 
-:SFPSETCC sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x7b & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+# SFPSETCC instr_mod1 is the predicate code (LT0/EQ0/NE0/GTE0 + AND-mask).
+:SFPSETCC sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
+        is opcode=0x7b & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
+    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
 }
 
 # --- Lane / cast / config ----------------------------------------------
-:SFPTRANSP sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x8c & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPTRANSP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x8c & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPSWAP   sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x92 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuMov(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPSWAP   sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x92 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuMov(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPCAST   sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x90 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuCast(sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFPCAST   sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x90 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuCast(sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
 # SFPCONFIG: (((imm16_math) << 8) + ((config_dest) << 4) + ((instr_mod1) << 0))
-:SFPCONFIG operand24
-        is opcode=0x91 & operand24 {
-    TensixSfpuConfig(operand24:4);
+:SFPCONFIG sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x91 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuConfig(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
 # SFPLUTFP32: (((lreg_dest) << 4) + ((instr_mod1) << 0)); rest reserved
-:SFPLUTFP32 operand24
-        is opcode=0x95 & operand24 {
-    TensixSfpuLut(operand24:4);
+:SFPLUTFP32 sfpi_dest, sfp_generic_mod1
+        is opcode=0x95 & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLut(sfpi_dest:1, sfp_generic_mod1);
 }
 
 # SFP stochastic round: same imm12/lreg_c/lreg_dest/mod1 layout
-:SFP_STOCH_RND sfpi_imm12, sfpi_lregc, sfpi_dest, sfpi_mod1
-        is opcode=0x8e & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfpi_mod1 {
-    TensixSfpuStochRnd(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfpi_mod1:1);
+:SFP_STOCH_RND sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x8e & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuStochRnd(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }

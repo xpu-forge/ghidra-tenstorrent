@@ -39,13 +39,13 @@ opcode_hex,opcode_dec,mnemonic,category,operands,description,source
 0x3a,58,MFCONV3S1,math,"cleardv,rotate_weights,addr_mode,dst",MATH-fed 3x1 convolution,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x40,64,XMOV,pack,operand24,Cross-mover (L1 <-> PACK/UNPACK),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x41,65,PACR,pack,"addr_mode,zero_wr,pack_sel,ovrd_tid,concat,flush,last",Pack tile to L1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x42,66,UNPACR,pack,"unpack_block_sel,addr_mode,...,last",Unpack from L1 to SrcA/SrcB,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x43,67,UNPACR_NOP,pack,"unpack_block_sel,noop",UNPACK pipeline NOP,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x42,66,UNPACR,pack,"block_sel,addr_mode,cfg_ctx_cnt,cfg_ctx_id,addrcnt_ctx,ovrd_tid,setdatvalid,rareb_en,zerowrite2,autoinc_ctx,rowsearch,cacheflush,last",Unpack from L1 to SrcA/SrcB (13 sub-fields broken out in M2),tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x43,67,UNPACR_NOP,pack,"block_sel,noop",UNPACK pipeline NOP (sub-fields broken out in M2),tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
 0x45,69,SETDMAREG,control,"sig_sel_size,payload,setsig,regindex",Set DMA register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x46,70,FLUSHDMA,dma,flush_spec,Flush DMA channel,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x48,72,REG2FLOP,dma,"size_sel,target_sel,byte_off,ctx,flop_idx,reg_idx",Copy GPR to FLOP register,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x49,73,LOADIND,dma,"size_sel,offset_idx,auto_inc,data_reg,addr_reg",Indirect load,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x4a,74,PACR_SETREG,pack,"push,addr_sel,wr_data,pack_sel,stream_id,flush,last",Pack-side register write,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x4a,74,PACR_SETREG,pack,"push,addr_sel,wr_data,pack_sel,stream_id,flush,last",Pack-side register write (7 sub-fields broken out in M2),tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
 0x50,80,SETADC,pack,"cnt_set_mask,channel_idx,dim_idx,value",Set address counter (channel base),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x51,81,SETADCXY,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x",Set XY address counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x52,82,INCADCXY,pack,"cnt_set_mask,ch1_y,ch1_x,ch0_y,ch0_x",Increment XY address counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
