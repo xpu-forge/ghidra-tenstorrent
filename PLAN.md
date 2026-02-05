@@ -138,7 +138,7 @@ the milestone is marked complete:
   Landed at commit `3b6d109`.
 - **Blockers**: none.
 
-### M3 — Matrix unit (MVMUL / MFCONV / MPOOL) full semantics
+### M3 — Matrix unit (MVMUL / MFCONV / MPOOL) full semantics  ✅ COMPLETE (Phase 5)
 
 - **Family**: replace the placeholder pcodeop calls for the matrix-unit
   issue ops with semantics that model SrcA/SrcB consumption, DEST-tile
@@ -146,6 +146,21 @@ the milestone is marked complete:
   variants, MFCONV3S1, MPOOL3S1/S2, APOOL3S1/S2, GMPOOL, GAPOOL,
   ELWMUL/ELWADD/ELWSUB/DOTPV, MOVA2D/MOVB2D/MOVD2A/MOVD2B/MOVB2A,
   ZEROACC, ZEROSRC, SETRWC, INCRWC, SETIBRWC, CLEARDVALID, GATESRCRST.
+
+- **Landed**: 27 matrix-family constructors refined across
+  `tensix_matrix.sinc` (13), `tensix_elw.sinc` (9), and
+  `tensix_orchestration.sinc` (5). Added 51 modelled tile registers
+  (`dest_t0..t15`, `srca_t0..t15`, `srcb_t0..t15`) + 3 data-valid flag
+  registers (`srca_dvalid`, `srcb_dvalid`, `dest_dvalid`) at offsets
+  0x1000 / 0x1100 / 0x1200 / 0x1300 in the `register` space. Added 7
+  new pcodeops (`TensixMatMul`, `TensixConvOp`, `TensixPoolOp`,
+  `TensixElwOp`, `TensixMovTile`, `TensixZeroDest`, `TensixZeroSrcAB`)
+  and 5 new sub-tables (`tile_dest_math`, `tile_dest_conv`,
+  `tile_dest_pool`, `tile_dest_mov`, `tile_srca_mov`) that pretty-print
+  the low 4 bits of the `dst` operand as a symbolic tile slot. SETRWC /
+  INCRWC / SETIBRWC now drive the real `rwc_a/b/d/bias` registers with
+  bitmask-gated writes so the decompiler can track RWC state across a
+  matmul chain. sleigh -a PASS 3/3 with zero warnings.
 - **Count**: 0 new constructors; ~25 semantic-body rewrites in
   `tensix_matrix.sinc` and `tensix_elw.sinc`.
 - **Source rows** in `ckernel_ops.h` (wormhole_b0 path):

@@ -72,6 +72,50 @@ define register offset=0x00a0 size=4 [
 ];
 
 # ----------------------------------------------------------------------------
+# Matrix tile-register VIEWS (M3): the Tensix MATH pipeline addresses tile
+# storage through three logical banks — DEST (the 32x32 BF16 accumulator
+# bank, 16 tile slots), SrcA (16 tile slots), SrcB (16 tile slots). Each
+# physical tile is a 32x32 row/column matrix of BF16/FP16/INT8 lanes, but
+# from the perspective of the engine instruction stream the addressable
+# unit is the tile.
+#
+# We model each bank as 16 distinct 4-byte SLEIGH registers so the
+# decompiler can track tile lifecycle (which DEST tile a MVMUL writes,
+# which SrcA tile a UNPACR fills) instead of opaque memory side effects.
+#
+# Tile dimensions (from tt-llk ckernel_ops.h MVMUL semantics + the
+# wormhole_b0 `tt_metal/hw/inc/wormhole_b0/dev_mem_map.h` DEST_REGISTER_FILE_SIZE_KB
+# constant): 32 rows x 32 cols, BF16 = 2 KB per tile; DEST holds 16 tiles
+# = 32 KB in BF16 mode (8 in FP32 accum mode).
+# ----------------------------------------------------------------------------
+define register offset=0x1000 size=4 [
+    dest_t0  dest_t1  dest_t2  dest_t3
+    dest_t4  dest_t5  dest_t6  dest_t7
+    dest_t8  dest_t9  dest_t10 dest_t11
+    dest_t12 dest_t13 dest_t14 dest_t15
+];
+
+define register offset=0x1100 size=4 [
+    srca_t0  srca_t1  srca_t2  srca_t3
+    srca_t4  srca_t5  srca_t6  srca_t7
+    srca_t8  srca_t9  srca_t10 srca_t11
+    srca_t12 srca_t13 srca_t14 srca_t15
+];
+
+define register offset=0x1200 size=4 [
+    srcb_t0  srcb_t1  srcb_t2  srcb_t3
+    srcb_t4  srcb_t5  srcb_t6  srcb_t7
+    srcb_t8  srcb_t9  srcb_t10 srcb_t11
+    srcb_t12 srcb_t13 srcb_t14 srcb_t15
+];
+
+# Data-valid flag bits — one per tile bank (modelled as a single byte each
+# so SLEIGH can track set/clear from CLEARDVALID / SETRWC).
+define register offset=0x1300 size=1 [
+    srca_dvalid srcb_dvalid dest_dvalid _
+];
+
+# ----------------------------------------------------------------------------
 # Condition / flag registers (CC = SFPU condition code; per-lane mask).
 # ----------------------------------------------------------------------------
 define register offset=0x00c0 size=4 [
@@ -110,6 +154,7 @@ define token instr32(32)
     # MATH-family layout: (((clear_dvalid) << 22) + ((instr_mod19) << 19) +
     #                     ((addr_mode) << 15) + ((dst) << 0))
     math_dst        = ( 0, 14)    # 15-bit dst index
+    math_dst_tile   = ( 0,  3)    # low 4 bits = tile-slot index (M3)
     math_addr_mode  = (15, 18)    # 4-bit address mode
     math_mod19      = (19, 21)    # 3-bit instr_mod19
     math_dest_acc   = (21, 21)    # 1-bit dest_accum_en (when present)
@@ -117,16 +162,37 @@ define token instr32(32)
 
     # CONV3S* uses rotate_weights at bit 17 (1 bit), addr_mode at 15..16.
     conv_dst        = ( 0, 14)
+    conv_dst_tile   = ( 0,  3)
     conv_addr_mode  = (15, 16)
     conv_rotate     = (17, 17)
     conv_cleardv    = (22, 23)
 
     # GMPOOL/MPOOL adds an index-enable bit at 14.
     pool_dst        = ( 0, 13)
+    pool_dst_tile   = ( 0,  3)
     pool_idx_en     = (14, 14)
     pool_addr_mode  = (15, 18)
     pool_mod19      = (19, 21)
     pool_cleardv    = (22, 23)
+
+    # SrcA / SrcB tile selectors — used by MATH-family ops to bind the
+    # current SrcA / SrcB tile to a symbolic register. These slices read
+    # from the same operand24 word; the engine routes via RWC counters at
+    # runtime, but for static disassembly we expose the low nibble of
+    # `addr_mode` as the SrcA / SrcB tile index since `addr_mode` selects
+    # the row/col stride within the bank.
+    srca_tile_idx   = (15, 18)    # alias of math_addr_mode for symbolic SrcA tile
+    srcb_tile_idx   = (19, 21)    # alias of math_mod19, but treated as SrcB tile
+
+    # MOV*2* layout: (((dest_32b_lo) << 23) + ((src) << 17) +
+    #                ((addr_mode) << 15) + ((instr_mod) << 12) + ((dst) << 0))
+    mov_dst         = ( 0, 11)
+    mov_dst_tile    = ( 0,  3)
+    mov_instr_mod   = (12, 14)
+    mov_addr_mode   = (15, 16)
+    mov_src         = (17, 22)
+    mov_src_tile    = (17, 20)
+    mov_dest_32b_lo = (23, 23)
 
     # --- SFP load/store (opcode 0x70 / 0x72):
     #   (((lreg_ind) << 20) + ((instr_mod0) << 16) +
@@ -295,6 +361,111 @@ attach variables [ sfpi_dest ] [
 attach variables [ sfpi_lregc ] [
     lreg0 lreg1 lreg2 lreg3 _ _ _ _ _ _ _ _ _ _ _ _
 ];
+
+# ----------------------------------------------------------------------------
+# Matrix tile-slot selectors (M3) — given the low 4 bits of the dst field
+# the engine routes the operation to one of the 16 modelled tile slots in
+# each of the DEST / SrcA / SrcB banks. Each sub-table exports the tile
+# register itself so the constructor can pass it as a pcodeop argument.
+#
+# The full `dst` operand is 15 bits wide for MATH-family ops (MVMUL/DOTPV/
+# ELW*/MFCONV) and 14 bits wide for the *POOL ops. The high bits address
+# the row/column inside the tile; the low 4 bits select the tile slot
+# (`face` index) within the bank. We model the latter as a SLEIGH
+# sub-table so the disassembly listing shows e.g. `dest_t3` instead of
+# `0x100`.
+# ----------------------------------------------------------------------------
+
+# tile_dest_math / tile_dest_conv / tile_dest_pool / tile_dest_mov:
+# 4-bit sub-tables that pick one of 16 modelled DEST-bank tile registers.
+# Built off the appropriate token slice (math_dst_tile etc) so any
+# constructor can pass a symbolic tile name to a pcodeop.
+
+tile_dest_math: "dest_t0"  is math_dst_tile=0  { export dest_t0; }
+tile_dest_math: "dest_t1"  is math_dst_tile=1  { export dest_t1; }
+tile_dest_math: "dest_t2"  is math_dst_tile=2  { export dest_t2; }
+tile_dest_math: "dest_t3"  is math_dst_tile=3  { export dest_t3; }
+tile_dest_math: "dest_t4"  is math_dst_tile=4  { export dest_t4; }
+tile_dest_math: "dest_t5"  is math_dst_tile=5  { export dest_t5; }
+tile_dest_math: "dest_t6"  is math_dst_tile=6  { export dest_t6; }
+tile_dest_math: "dest_t7"  is math_dst_tile=7  { export dest_t7; }
+tile_dest_math: "dest_t8"  is math_dst_tile=8  { export dest_t8; }
+tile_dest_math: "dest_t9"  is math_dst_tile=9  { export dest_t9; }
+tile_dest_math: "dest_t10" is math_dst_tile=10 { export dest_t10; }
+tile_dest_math: "dest_t11" is math_dst_tile=11 { export dest_t11; }
+tile_dest_math: "dest_t12" is math_dst_tile=12 { export dest_t12; }
+tile_dest_math: "dest_t13" is math_dst_tile=13 { export dest_t13; }
+tile_dest_math: "dest_t14" is math_dst_tile=14 { export dest_t14; }
+tile_dest_math: "dest_t15" is math_dst_tile=15 { export dest_t15; }
+
+tile_dest_conv: "dest_t0"  is conv_dst_tile=0  { export dest_t0; }
+tile_dest_conv: "dest_t1"  is conv_dst_tile=1  { export dest_t1; }
+tile_dest_conv: "dest_t2"  is conv_dst_tile=2  { export dest_t2; }
+tile_dest_conv: "dest_t3"  is conv_dst_tile=3  { export dest_t3; }
+tile_dest_conv: "dest_t4"  is conv_dst_tile=4  { export dest_t4; }
+tile_dest_conv: "dest_t5"  is conv_dst_tile=5  { export dest_t5; }
+tile_dest_conv: "dest_t6"  is conv_dst_tile=6  { export dest_t6; }
+tile_dest_conv: "dest_t7"  is conv_dst_tile=7  { export dest_t7; }
+tile_dest_conv: "dest_t8"  is conv_dst_tile=8  { export dest_t8; }
+tile_dest_conv: "dest_t9"  is conv_dst_tile=9  { export dest_t9; }
+tile_dest_conv: "dest_t10" is conv_dst_tile=10 { export dest_t10; }
+tile_dest_conv: "dest_t11" is conv_dst_tile=11 { export dest_t11; }
+tile_dest_conv: "dest_t12" is conv_dst_tile=12 { export dest_t12; }
+tile_dest_conv: "dest_t13" is conv_dst_tile=13 { export dest_t13; }
+tile_dest_conv: "dest_t14" is conv_dst_tile=14 { export dest_t14; }
+tile_dest_conv: "dest_t15" is conv_dst_tile=15 { export dest_t15; }
+
+tile_dest_pool: "dest_t0"  is pool_dst_tile=0  { export dest_t0; }
+tile_dest_pool: "dest_t1"  is pool_dst_tile=1  { export dest_t1; }
+tile_dest_pool: "dest_t2"  is pool_dst_tile=2  { export dest_t2; }
+tile_dest_pool: "dest_t3"  is pool_dst_tile=3  { export dest_t3; }
+tile_dest_pool: "dest_t4"  is pool_dst_tile=4  { export dest_t4; }
+tile_dest_pool: "dest_t5"  is pool_dst_tile=5  { export dest_t5; }
+tile_dest_pool: "dest_t6"  is pool_dst_tile=6  { export dest_t6; }
+tile_dest_pool: "dest_t7"  is pool_dst_tile=7  { export dest_t7; }
+tile_dest_pool: "dest_t8"  is pool_dst_tile=8  { export dest_t8; }
+tile_dest_pool: "dest_t9"  is pool_dst_tile=9  { export dest_t9; }
+tile_dest_pool: "dest_t10" is pool_dst_tile=10 { export dest_t10; }
+tile_dest_pool: "dest_t11" is pool_dst_tile=11 { export dest_t11; }
+tile_dest_pool: "dest_t12" is pool_dst_tile=12 { export dest_t12; }
+tile_dest_pool: "dest_t13" is pool_dst_tile=13 { export dest_t13; }
+tile_dest_pool: "dest_t14" is pool_dst_tile=14 { export dest_t14; }
+tile_dest_pool: "dest_t15" is pool_dst_tile=15 { export dest_t15; }
+
+tile_dest_mov:  "dest_t0"  is mov_dst_tile=0   { export dest_t0; }
+tile_dest_mov:  "dest_t1"  is mov_dst_tile=1   { export dest_t1; }
+tile_dest_mov:  "dest_t2"  is mov_dst_tile=2   { export dest_t2; }
+tile_dest_mov:  "dest_t3"  is mov_dst_tile=3   { export dest_t3; }
+tile_dest_mov:  "dest_t4"  is mov_dst_tile=4   { export dest_t4; }
+tile_dest_mov:  "dest_t5"  is mov_dst_tile=5   { export dest_t5; }
+tile_dest_mov:  "dest_t6"  is mov_dst_tile=6   { export dest_t6; }
+tile_dest_mov:  "dest_t7"  is mov_dst_tile=7   { export dest_t7; }
+tile_dest_mov:  "dest_t8"  is mov_dst_tile=8   { export dest_t8; }
+tile_dest_mov:  "dest_t9"  is mov_dst_tile=9   { export dest_t9; }
+tile_dest_mov:  "dest_t10" is mov_dst_tile=10  { export dest_t10; }
+tile_dest_mov:  "dest_t11" is mov_dst_tile=11  { export dest_t11; }
+tile_dest_mov:  "dest_t12" is mov_dst_tile=12  { export dest_t12; }
+tile_dest_mov:  "dest_t13" is mov_dst_tile=13  { export dest_t13; }
+tile_dest_mov:  "dest_t14" is mov_dst_tile=14  { export dest_t14; }
+tile_dest_mov:  "dest_t15" is mov_dst_tile=15  { export dest_t15; }
+
+# SrcA tile sub-table from the mov_src_tile slice (used by MOVB2A etc).
+tile_srca_mov:  "srca_t0"  is mov_src_tile=0   { export srca_t0; }
+tile_srca_mov:  "srca_t1"  is mov_src_tile=1   { export srca_t1; }
+tile_srca_mov:  "srca_t2"  is mov_src_tile=2   { export srca_t2; }
+tile_srca_mov:  "srca_t3"  is mov_src_tile=3   { export srca_t3; }
+tile_srca_mov:  "srca_t4"  is mov_src_tile=4   { export srca_t4; }
+tile_srca_mov:  "srca_t5"  is mov_src_tile=5   { export srca_t5; }
+tile_srca_mov:  "srca_t6"  is mov_src_tile=6   { export srca_t6; }
+tile_srca_mov:  "srca_t7"  is mov_src_tile=7   { export srca_t7; }
+tile_srca_mov:  "srca_t8"  is mov_src_tile=8   { export srca_t8; }
+tile_srca_mov:  "srca_t9"  is mov_src_tile=9   { export srca_t9; }
+tile_srca_mov:  "srca_t10" is mov_src_tile=10  { export srca_t10; }
+tile_srca_mov:  "srca_t11" is mov_src_tile=11  { export srca_t11; }
+tile_srca_mov:  "srca_t12" is mov_src_tile=12  { export srca_t12; }
+tile_srca_mov:  "srca_t13" is mov_src_tile=13  { export srca_t13; }
+tile_srca_mov:  "srca_t14" is mov_src_tile=14  { export srca_t14; }
+tile_srca_mov:  "srca_t15" is mov_src_tile=15  { export srca_t15; }
 
 # ----------------------------------------------------------------------------
 # SFPU instr_mod sub-tables (M2)
@@ -485,6 +656,19 @@ define pcodeop TensixTransposeSrcB;
 define pcodeop TensixShiftXA;     # shift SrcA along X
 define pcodeop TensixShiftXB;     # shift SrcB along X
 define pcodeop TensixClearDvalid; # clear data-valid flag on a tile
+
+# --- MATH refined operations with explicit tile-bank inputs (M3) -------
+# These take the modelled DEST / SrcA / SrcB tile registers as inputs so
+# the decompiler can track which DEST tile is the matmul accumulator,
+# which SrcA / SrcB tiles are the operands, and how cleardv affects the
+# valid bits on each bank.
+define pcodeop TensixMatMul;      # DEST[d] += SrcA[a] * SrcB[b], cleardv mode
+define pcodeop TensixConvOp;      # DEST[d] += conv(SrcA[a], SrcB[b], kernel)
+define pcodeop TensixPoolOp;      # DEST[d] = pool(SrcA[a]) (max/avg/gather)
+define pcodeop TensixElwOp;       # DEST[d] = SrcA[a] <elw_op> SrcB[b]
+define pcodeop TensixMovTile;     # tile-bank move (MOVA2D/MOVB2D/MOVD2A/...)
+define pcodeop TensixZeroDest;    # zero DEST[d] strip per addr-mode
+define pcodeop TensixZeroSrcAB;   # zero SrcA[*] / SrcB[*] per mask
 
 # --- SFPU (vector) -----------------------------------------------------
 define pcodeop TensixSfpuLoad;    # SFP* load from DEST/L1 into LREG

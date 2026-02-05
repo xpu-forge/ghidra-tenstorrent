@@ -45,6 +45,44 @@ class TestOpcodeTable:
                 f"opcode 0x{opc:02X} expected {name}, got {table[opc]}"
             )
 
+    def test_opcode_table_has_m3_matrix_family(self):
+        """M3 family: full matrix-unit semantics for MVMUL/MFCONV/MPOOL +
+        DEST/SrcA/SrcB tile-bank views. Every opcode the M3 milestone
+        refines must appear in the CSV with the M3 source citation."""
+        csv_path = os.path.join(PROJECT_DIR, 'docs', 'opcodes.csv')
+        table = load_opcode_table(csv_path)
+        for opc, name in [
+            (0x08, 'MOVD2A'),
+            (0x09, 'MOVDBGA2D'),
+            (0x0a, 'MOVD2B'),
+            (0x0b, 'MOVB2A'),
+            (0x10, 'ZEROACC'),
+            (0x11, 'ZEROSRC'),
+            (0x12, 'MOVA2D'),
+            (0x13, 'MOVB2D'),
+            (0x22, 'CONV3S1'),
+            (0x23, 'CONV3S2'),
+            (0x24, 'MPOOL3S1'),
+            (0x25, 'APOOL3S1'),
+            (0x26, 'MVMUL'),
+            (0x27, 'ELWMUL'),
+            (0x28, 'ELWADD'),
+            (0x29, 'DOTPV'),
+            (0x30, 'ELWSUB'),
+            (0x31, 'MPOOL3S2'),
+            (0x32, 'APOOL3S2'),
+            (0x33, 'GMPOOL'),
+            (0x34, 'GAPOOL'),
+            (0x35, 'GATESRCRST'),
+            (0x36, 'CLEARDVALID'),
+            (0x37, 'SETRWC'),
+            (0x38, 'INCRWC'),
+            (0x39, 'SETIBRWC'),
+            (0x3a, 'MFCONV3S1'),
+        ]:
+            assert opc in table, f"Missing M3 opcode 0x{opc:02X} ({name})"
+            assert table[opc] == name
+
     def test_opcode_table_matches_csv(self):
         csv_path = os.path.join(PROJECT_DIR, 'docs', 'opcodes.csv')
         table = load_opcode_table(csv_path)
@@ -79,6 +117,58 @@ class TestInstructionWalking:
         data = b"".join(words)
         instrs = list(walk_instructions(data))
         assert instrs == [(0, 0x02), (4, 0xb2)]
+
+
+class TestM3MatrixSemantics:
+    """M3 milestone: ensure tensix_base.sinc declares the new register
+    families and pcodeops driving the matrix-unit semantics."""
+
+    @pytest.fixture
+    def base_sinc(self):
+        path = os.path.join(PROJECT_DIR, 'data', 'languages',
+                            'tensix_base.sinc')
+        with open(path) as f:
+            return f.read()
+
+    def test_dest_tile_registers_declared(self, base_sinc):
+        for tile in range(16):
+            assert f'dest_t{tile}' in base_sinc, (
+                f"DEST tile register dest_t{tile} not declared"
+            )
+
+    def test_srca_tile_registers_declared(self, base_sinc):
+        for tile in range(16):
+            assert f'srca_t{tile}' in base_sinc, (
+                f"SrcA tile register srca_t{tile} not declared"
+            )
+
+    def test_srcb_tile_registers_declared(self, base_sinc):
+        for tile in range(16):
+            assert f'srcb_t{tile}' in base_sinc, (
+                f"SrcB tile register srcb_t{tile} not declared"
+            )
+
+    def test_dvalid_registers_declared(self, base_sinc):
+        for r in ('srca_dvalid', 'srcb_dvalid', 'dest_dvalid'):
+            assert r in base_sinc, f"missing dvalid register {r}"
+
+    def test_m3_pcodeops_declared(self, base_sinc):
+        for op in (
+            'TensixMatMul', 'TensixConvOp', 'TensixPoolOp',
+            'TensixElwOp', 'TensixMovTile', 'TensixZeroDest',
+            'TensixZeroSrcAB', 'TensixSetRwc', 'TensixIncRwc',
+        ):
+            assert f'define pcodeop {op}' in base_sinc, (
+                f"missing pcodeop declaration: {op}"
+            )
+
+    def test_tile_subtables_declared(self, base_sinc):
+        for tbl in ('tile_dest_math', 'tile_dest_conv',
+                    'tile_dest_pool', 'tile_dest_mov',
+                    'tile_srca_mov'):
+            assert f'{tbl}:' in base_sinc, (
+                f"missing tile sub-table: {tbl}"
+            )
 
 
 class TestSyntheticBinaryCoverage:

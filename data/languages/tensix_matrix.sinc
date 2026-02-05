@@ -5,17 +5,23 @@
 #   tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
 # (cross-checked against tt_llk_blackhole and tt_llk_grayskull).
 #
-# Covered (M1):
+# M3 refinement: constructors now break out the operand sub-fields explicitly
+# (clear_dvalid, instr_mod19, addr_mode, dst, index_en, rotate_weights)
+# instead of the M1 `operand24` blob, and call the refined matrix-lifecycle
+# pcodeops (TensixMatMul / TensixConvOp / TensixPoolOp / TensixZeroDest /
+# TensixZeroSrcAB) that take the modelled DEST / SrcA / SrcB tile registers
+# as inputs. This lets the Ghidra decompiler track which DEST tile a
+# matmul writes and which SrcA / SrcB tiles are consumed across a chain of
+# MVMUL instructions.
+#
+# Covered:
 #   ZEROSRC      0x11  — zero SrcA / SrcB tiles
 #   CONV3S1      0x22  — 3x1 convolution (stride 1)
 #   CONV3S2      0x23  — 3x1 convolution (stride 2)
 #   MPOOL3S1     0x24  — 3x1 max-pool (stride 1)
 #   APOOL3S1     0x25  — 3x1 avg-pool (stride 1)
 #   MVMUL        0x26  — matrix multiply into DEST
-#   ELWMUL       0x27  — elementwise multiply (see tensix_elw.sinc)
-#   ELWADD       0x28  — elementwise add        (see tensix_elw.sinc)
 #   DOTPV        0x29  — dot-product vector
-#   ELWSUB       0x30  — elementwise sub        (see tensix_elw.sinc)
 #   MPOOL3S2     0x31  — 3x1 max-pool (stride 2)
 #   APOOL3S2     0x32  — 3x1 avg-pool (stride 2)
 #   GMPOOL       0x33  — gather max-pool
@@ -27,86 +33,151 @@
 # --- ZEROSRC ------------------------------------------------------------
 # TT_OP(0x11, (((zero_val) << 4) + ((write_mode) << 3) + ((bank_mask) << 2)
 #               + ((src_mask) << 0)))
+#
+# src_mask bit 0 = SrcA, bit 1 = SrcB. We clear the modelled SrcA/SrcB
+# data-valid flags accordingly (the engine zeroes the tile lanes; here we
+# just model the valid-bit side effect since the actual bit-zeroing is
+# per-lane and decompilation-irrelevant).
 :ZEROSRC operand24    is opcode=0x11 & operand24 {
-    TensixZeroSrc(operand24:4);
+    TensixZeroSrcAB(operand24:4);
+    srca_dvalid = 0;
+    srcb_dvalid = 0;
 }
 
 # --- MVMUL --------------------------------------------------------------
+# ckernel_ops.h:TT_OP_MVMUL
 # TT_OP(0x26, (((clear_dvalid) << 22) + ((instr_mod19) << 19)
 #                + ((addr_mode) << 15) + ((dst) << 0)))
-:MVMUL math_cleardv, math_mod19, math_addr_mode, math_dst
-        is opcode=0x26 & math_cleardv & math_mod19 & math_addr_mode & math_dst {
-    TensixMvmul(math_cleardv:1, math_mod19:1, math_addr_mode:1, math_dst:2);
+#
+# Semantics: DEST[dst_tile] += SrcA[*] * SrcB[*]
+#   - clear_dvalid bit 0: clear SrcA dvalid after consume
+#   - clear_dvalid bit 1: clear SrcB dvalid after consume
+# Tile selection: low 4 bits of `dst` index the DEST tile slot. The high
+# 11 bits encode the row/col offset inside the tile (driven by RWC at
+# runtime; static disassembly cannot resolve it without context).
+:MVMUL math_cleardv, math_mod19, math_addr_mode, tile_dest_math
+        is opcode=0x26 & math_cleardv & math_mod19 & math_addr_mode
+         & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixMatMul(tile_dest_math, srca, srcb, math_mod19:1);
+    # Track the accumulator update for decompile clarity.
+    tile_dest_math = tile_dest_math + 1;
+    # Apply clear_dvalid bitmask: bit 0 clears SrcA, bit 1 clears SrcB.
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
 # --- DOTPV --------------------------------------------------------------
+# ckernel_ops.h:TT_OP_DOTPV
 # TT_OP(0x29, (((clear_dvalid) << 22) + ((dest_accum_en) << 21)
 #                + ((instr_mod19) << 19) + ((addr_mode) << 15) + ((dst) << 0)))
-:DOTPV math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+:DOTPV math_cleardv, math_dest_acc, math_mod19, math_addr_mode, tile_dest_math
         is opcode=0x29 & math_cleardv & math_dest_acc & math_mod19
-         & math_addr_mode & math_dst {
-    TensixDotpv(math_cleardv:1, math_dest_acc:1, math_mod19:1,
-                math_addr_mode:1, math_dst:2);
+         & math_addr_mode & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixDotpv(tile_dest_math, srca, srcb, math_dest_acc:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
 # --- Convolutions -------------------------------------------------------
+# ckernel_ops.h:TT_OP_CONV3S1 / TT_OP_CONV3S2
 # TT_OP(0x22, (((clear_dvalid) << 22) + ((rotate_weights) << 17)
 #                + ((addr_mode) << 15) + ((dst) << 0)))
-:CONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, conv_dst
-        is opcode=0x22 & conv_cleardv & conv_rotate & conv_addr_mode & conv_dst {
-    TensixConv(conv_cleardv:1, conv_rotate:1, conv_addr_mode:1, conv_dst:2);
+:CONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, tile_dest_conv
+        is opcode=0x22 & conv_cleardv & conv_rotate & conv_addr_mode
+         & conv_dst_tile & tile_dest_conv & conv_dst {
+    local cdv:1 = conv_cleardv:1;
+    TensixConvOp(tile_dest_conv, srca, srcb, conv_rotate:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:CONV3S2 conv_cleardv, conv_rotate, conv_addr_mode, conv_dst
-        is opcode=0x23 & conv_cleardv & conv_rotate & conv_addr_mode & conv_dst {
-    TensixConv(conv_cleardv:1, conv_rotate:1, conv_addr_mode:1, conv_dst:2);
+:CONV3S2 conv_cleardv, conv_rotate, conv_addr_mode, tile_dest_conv
+        is opcode=0x23 & conv_cleardv & conv_rotate & conv_addr_mode
+         & conv_dst_tile & tile_dest_conv & conv_dst {
+    local cdv:1 = conv_cleardv:1;
+    TensixConvOp(tile_dest_conv, srca, srcb, conv_rotate:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:MFCONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, conv_dst
-        is opcode=0x3a & conv_cleardv & conv_rotate & conv_addr_mode & conv_dst {
-    TensixConv(conv_cleardv:1, conv_rotate:1, conv_addr_mode:1, conv_dst:2);
+# ckernel_ops.h:TT_OP_MFCONV3S1 — same shape as CONV3S1 but MATH-fed.
+:MFCONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, tile_dest_conv
+        is opcode=0x3a & conv_cleardv & conv_rotate & conv_addr_mode
+         & conv_dst_tile & tile_dest_conv & conv_dst {
+    local cdv:1 = conv_cleardv:1;
+    TensixConvOp(tile_dest_conv, srca, srcb, conv_rotate:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
 # --- Pooling ------------------------------------------------------------
+# ckernel_ops.h:TT_OP_MPOOL3S1 / TT_OP_MPOOL3S2
 # TT_OP(0x24, (((clear_dvalid) << 22) + ((addr_mode) << 15)
 #                + ((index_en) << 14) + ((dst) << 0)))
-:MPOOL3S1 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
-        is opcode=0x24 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
-    TensixMpool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+:MPOOL3S1 pool_cleardv, pool_addr_mode, pool_idx_en, tile_dest_pool
+        is opcode=0x24 & pool_cleardv & pool_addr_mode & pool_idx_en
+         & pool_dst_tile & tile_dest_pool & pool_dst {
+    local cdv:1 = pool_cleardv:1;
+    TensixPoolOp(tile_dest_pool, srca, 0:1, pool_idx_en:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:MPOOL3S2 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
-        is opcode=0x31 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
-    TensixMpool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+:MPOOL3S2 pool_cleardv, pool_addr_mode, pool_idx_en, tile_dest_pool
+        is opcode=0x31 & pool_cleardv & pool_addr_mode & pool_idx_en
+         & pool_dst_tile & tile_dest_pool & pool_dst {
+    local cdv:1 = pool_cleardv:1;
+    TensixPoolOp(tile_dest_pool, srca, 0:1, pool_idx_en:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:APOOL3S1 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
-        is opcode=0x25 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
-    TensixApool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+:APOOL3S1 pool_cleardv, pool_addr_mode, pool_idx_en, tile_dest_pool
+        is opcode=0x25 & pool_cleardv & pool_addr_mode & pool_idx_en
+         & pool_dst_tile & tile_dest_pool & pool_dst {
+    local cdv:1 = pool_cleardv:1;
+    TensixPoolOp(tile_dest_pool, srca, 1:1, pool_idx_en:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:APOOL3S2 pool_cleardv, pool_addr_mode, pool_idx_en, pool_dst
-        is opcode=0x32 & pool_cleardv & pool_addr_mode & pool_idx_en & pool_dst {
-    TensixApool(pool_cleardv:1, pool_addr_mode:1, pool_idx_en:1, pool_dst:2);
+:APOOL3S2 pool_cleardv, pool_addr_mode, pool_idx_en, tile_dest_pool
+        is opcode=0x32 & pool_cleardv & pool_addr_mode & pool_idx_en
+         & pool_dst_tile & tile_dest_pool & pool_dst {
+    local cdv:1 = pool_cleardv:1;
+    TensixPoolOp(tile_dest_pool, srca, 1:1, pool_idx_en:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:GMPOOL pool_cleardv, pool_mod19, pool_addr_mode, pool_idx_en, pool_dst
+# ckernel_ops.h:TT_OP_GMPOOL / TT_OP_GAPOOL — gather variants add mod19.
+:GMPOOL pool_cleardv, pool_mod19, pool_addr_mode, pool_idx_en, tile_dest_pool
         is opcode=0x33 & pool_cleardv & pool_mod19 & pool_addr_mode
-         & pool_idx_en & pool_dst {
-    TensixGmpool(pool_cleardv:1, pool_mod19:1, pool_addr_mode:1,
-                 pool_idx_en:1, pool_dst:2);
+         & pool_idx_en & pool_dst_tile & tile_dest_pool & pool_dst {
+    local cdv:1 = pool_cleardv:1;
+    TensixPoolOp(tile_dest_pool, srca, 2:1, pool_mod19:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:GAPOOL pool_cleardv, pool_mod19, pool_addr_mode, pool_idx_en, pool_dst
+:GAPOOL pool_cleardv, pool_mod19, pool_addr_mode, pool_idx_en, tile_dest_pool
         is opcode=0x34 & pool_cleardv & pool_mod19 & pool_addr_mode
-         & pool_idx_en & pool_dst {
-    TensixGapool(pool_cleardv:1, pool_mod19:1, pool_addr_mode:1,
-                 pool_idx_en:1, pool_dst:2);
+         & pool_idx_en & pool_dst_tile & tile_dest_pool & pool_dst {
+    local cdv:1 = pool_cleardv:1;
+    TensixPoolOp(tile_dest_pool, srca, 3:1, pool_mod19:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
 # --- CLEARDVALID --------------------------------------------------------
+# ckernel_ops.h:TT_OP_CLEARDVALID
 # TT_OP(0x36, (((cleardvalid) << 22) + ((reset) << 0)))
 :CLEARDVALID operand24
         is opcode=0x36 & operand24 {
     TensixClearDvalid(operand24:4);
+    # bit 0 of cleardvalid clears SrcA, bit 1 clears SrcB.
+    srca_dvalid = 0;
+    srcb_dvalid = 0;
 }

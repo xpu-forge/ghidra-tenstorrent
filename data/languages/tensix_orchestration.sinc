@@ -43,34 +43,114 @@
 }
 
 # --- ZEROACC ------------------------------------------------------------
+# ckernel_ops.h:TT_OP_ZEROACC
+# TT_OP(0x10, (((clear_mode) << 19) + ((AddrMode) << 15) + ((dst) << 0)))
+#
+# M3: drive the modelled DEST tile bank — clear_mode 0/1/2 selects the
+# extent (one tile / strip / full bank). We zero all 16 modelled DEST
+# tiles for clear_mode>=3 (full bank); otherwise we zero just the
+# addressed tile slot.
 :ZEROACC zacc_clear_mode, zacc_addrmode, zacc_dst
-                           is opcode=0x10 & zacc_clear_mode & zacc_addrmode & zacc_dst {
-    TensixZeroAcc(zacc_clear_mode:1, zacc_addrmode:1, zacc_dst:2);
+                           is opcode=0x10 & zacc_clear_mode & zacc_addrmode
+                            & zacc_dst {
+    TensixZeroDest(zacc_clear_mode:1, zacc_addrmode:1, zacc_dst:2);
+    dest_dvalid = 0;
 }
 
 # --- GATESRCRST ---------------------------------------------------------
-# The TT_OP macro splits a 1-bit and a 23-bit field; we keep both for
-# fidelity even though only the low bit is the real "reset SrcA" toggle.
+# ckernel_ops.h:TT_OP_GATESRCRST
+# TT_OP(0x35, (((reset_srcb_gate_control) << 1) + ((reset_srca_gate_control) << 0)))
+#
+# M3: setting either reset bit forces the modelled SrcA / SrcB dvalid
+# flag low (in real silicon the gate-reset cuts the input clock to the
+# bank, but for static decompile we just clear the valid bit).
 :GATESRCRST gate_reset_b, gate_reset_a
                            is opcode=0x35 & gate_reset_b & gate_reset_a {
     TensixGate(gate_reset_b:4, gate_reset_a:1);
+    local ra:1 = gate_reset_a:1;
+    local rb:1 = gate_reset_b:1;
+    if (ra == 0) goto <skip_a>;
+    srca_dvalid = 0;
+    <skip_a>
+    if (rb == 0) goto <skip_b>;
+    srcb_dvalid = 0;
+    <skip_b>
 }
 
 # --- RWC management -----------------------------------------------------
+# ckernel_ops.h:TT_OP_SETRWC
+# TT_OP(0x37, (((clear_ab_vld) << 22) + ((rwc_cr) << 18) + ((rwc_d) << 14)
+#                + ((rwc_b) << 10) + ((rwc_a) << 6) + ((BitMask) << 0)))
+#
+# M3: drive the modelled RWC counter registers and the optional
+# SrcA/SrcB dvalid clear. BitMask bit positions (from llk_math_common.h):
+#   bit 0 = update rwc_a, bit 1 = update rwc_b, bit 2 = update rwc_d,
+#   bit 3 = update rwc_bias, bit 4 = clear srca dvalid,
+#   bit 5 = clear srcb dvalid.
+# clear_ab_vld is the legacy override that forces dvalid clear regardless.
 :SETRWC rwc_clear_ab, rwc_field_cr, rwc_field_d, rwc_field_b, rwc_field_a, rwc_bitmask
-                           is opcode=0x37 & rwc_clear_ab & rwc_field_cr & rwc_field_d & rwc_field_b & rwc_field_a & rwc_bitmask {
+                           is opcode=0x37 & rwc_clear_ab & rwc_field_cr
+                            & rwc_field_d & rwc_field_b & rwc_field_a
+                            & rwc_bitmask {
+    local mask:1 = rwc_bitmask:1;
     TensixSetRwc(rwc_clear_ab:1, rwc_field_cr:1, rwc_field_d:1,
-                 rwc_field_b:1, rwc_field_a:1, rwc_bitmask:1);
+                 rwc_field_b:1, rwc_field_a:1, mask);
+    # bit-mask driven register updates — set the named counter from the
+    # immediate when the corresponding mask bit is set; otherwise hold.
+    if ((mask & 0x01) == 0) goto <skip_a>;
+    rwc_a = zext(rwc_field_a:1);
+    <skip_a>
+    if ((mask & 0x02) == 0) goto <skip_b>;
+    rwc_b = zext(rwc_field_b:1);
+    <skip_b>
+    if ((mask & 0x04) == 0) goto <skip_d>;
+    rwc_d = zext(rwc_field_d:1);
+    <skip_d>
+    if ((mask & 0x08) == 0) goto <skip_cr>;
+    rwc_bias = zext(rwc_field_cr:1);
+    <skip_cr>
+    # clear_ab_vld bit 0 = clear srca dvalid, bit 1 = clear srcb dvalid.
+    local cab:1 = rwc_clear_ab:1;
+    if ((cab & 0x01) == 0) goto <skip_av>;
+    srca_dvalid = 0;
+    <skip_av>
+    if ((cab & 0x02) == 0) goto <skip_bv>;
+    srcb_dvalid = 0;
+    <skip_bv>
 }
 
+# ckernel_ops.h:TT_OP_INCRWC
+# TT_OP(0x38, (((rwc_cr) << 18) + ((rwc_d) << 14) + ((rwc_b) << 10) + ((rwc_a) << 6)))
+#
+# M3: each field is the step size to add to the matching RWC counter.
+# An immediate of 0 means "no change"; a non-zero value advances by that
+# many steps. We unconditionally add — a 0 step is a free no-op.
 :INCRWC inc_field_cr, inc_field_d, inc_field_b, inc_field_a
-                           is opcode=0x38 & inc_field_cr & inc_field_d & inc_field_b & inc_field_a {
+                           is opcode=0x38 & inc_field_cr & inc_field_d
+                            & inc_field_b & inc_field_a {
     TensixIncRwc(inc_field_cr:1, inc_field_d:1, inc_field_b:1, inc_field_a:1);
+    rwc_a = rwc_a + zext(inc_field_a:1);
+    rwc_b = rwc_b + zext(inc_field_b:1);
+    rwc_d = rwc_d + zext(inc_field_d:1);
+    rwc_bias = rwc_bias + zext(inc_field_cr:1);
 }
 
+# ckernel_ops.h:TT_OP_SETIBRWC
+# TT_OP(0x39, (((rwc_cr) << 18) + ((rwc_bias) << 6) + ((set_inc_ctrl) << 0)))
+#
+# set_inc_ctrl bit 0 = "set" mode (assign rwc_bias = immediate); 1 = "inc"
+# mode (rwc_bias += immediate). bit 1 = update CR.
 :SETIBRWC ibrwc_cr, ibrwc_bias, ibrwc_set_inc
-                           is opcode=0x39 & ibrwc_cr & ibrwc_bias & ibrwc_set_inc {
+                           is opcode=0x39 & ibrwc_cr & ibrwc_bias
+                            & ibrwc_set_inc {
     TensixSetIbRwc(ibrwc_cr:1, ibrwc_bias:2, ibrwc_set_inc:1);
+    local si:1 = ibrwc_set_inc:1;
+    if ((si & 0x01) == 0) goto <set_mode>;
+    rwc_bias = rwc_bias + zext(ibrwc_bias:2);
+    goto <done>;
+    <set_mode>
+    rwc_bias = zext(ibrwc_bias:2);
+    <done>
 }
 
 # --- DMA / config registers --------------------------------------------

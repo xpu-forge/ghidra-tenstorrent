@@ -9,7 +9,11 @@
 # MOVB2A, etc.) share a different layout with a dest_32b_lo / src / addr_mode
 # / instr_mod / dst slot mix.
 #
-# Covered (M1):
+# M3 refinement: ELW* and MOV* now break out the operand sub-fields and
+# drive the modelled DEST / SrcA / SrcB tile registers so the decompiler
+# can track tile lifecycle.
+#
+# Covered:
 #   MOVD2A       0x08
 #   MOVDBGA2D    0x09
 #   MOVD2B       0x0a
@@ -24,41 +28,85 @@
 # ============================================================================
 
 # --- Elementwise -------------------------------------------------------
-:ELWMUL math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+# ckernel_ops.h:TT_OP_ELWMUL / ELWADD / ELWSUB
+# TT_OP(0x27, (((clear_dvalid) << 22) + ((dest_accum_en) << 21)
+#                + ((instr_mod19) << 19) + ((addr_mode) << 15) + ((dst) << 0)))
+:ELWMUL math_cleardv, math_dest_acc, math_mod19, math_addr_mode, tile_dest_math
         is opcode=0x27 & math_cleardv & math_dest_acc & math_mod19
-         & math_addr_mode & math_dst {
-    TensixElwmul(math_cleardv:1, math_dest_acc:1, math_mod19:1,
-                 math_addr_mode:1, math_dst:2);
+         & math_addr_mode & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixElwOp(tile_dest_math, srca, srcb, 0:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:ELWADD math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+:ELWADD math_cleardv, math_dest_acc, math_mod19, math_addr_mode, tile_dest_math
         is opcode=0x28 & math_cleardv & math_dest_acc & math_mod19
-         & math_addr_mode & math_dst {
-    TensixElwadd(math_cleardv:1, math_dest_acc:1, math_mod19:1,
-                 math_addr_mode:1, math_dst:2);
+         & math_addr_mode & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixElwOp(tile_dest_math, srca, srcb, 1:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
-:ELWSUB math_cleardv, math_dest_acc, math_mod19, math_addr_mode, math_dst
+:ELWSUB math_cleardv, math_dest_acc, math_mod19, math_addr_mode, tile_dest_math
         is opcode=0x30 & math_cleardv & math_dest_acc & math_mod19
-         & math_addr_mode & math_dst {
-    TensixElwsub(math_cleardv:1, math_dest_acc:1, math_mod19:1,
-                 math_addr_mode:1, math_dst:2);
+         & math_addr_mode & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixElwOp(tile_dest_math, srca, srcb, 2:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
 }
 
 # --- Tile mover (MOV*2*) ------------------------------------------------
+# ckernel_ops.h:TT_OP_MOV{A2D,B2D,D2A,D2B,B2A,DBGA2D}
 # Shared layout: (((dest_32b_lo) << 23) + ((src) << 17) + ((addr_mode) << 15)
 #                  + ((instr_mod) << 12) + ((dst) << 0))
 # Except MOVB2A which omits dest_32b_lo (uses (((srca) << 17) + ((addr_mode)
-# << 15) + ((instr_mod) << 12) + ((srcb) << 0))) — same bit fields, different
-# semantic names.
-:MOVD2A operand24      is opcode=0x08 & operand24 { TensixXmov(operand24:4); }
-:MOVDBGA2D operand24   is opcode=0x09 & operand24 { TensixXmov(operand24:4); }
-:MOVD2B operand24      is opcode=0x0a & operand24 { TensixXmov(operand24:4); }
-:MOVB2A operand24      is opcode=0x0b & operand24 { TensixXmov(operand24:4); }
-:MOVA2D operand24      is opcode=0x12 & operand24 { TensixXmov(operand24:4); }
-:MOVB2D operand24      is opcode=0x13 & operand24 { TensixXmov(operand24:4); }
+# << 15) + ((instr_mod) << 12) + ((srcb) << 0))) — same bit positions but
+# semantics flip src/dst banks.
+#
+# M3: model the cross-bank move as TensixMovTile(dst_tile, src_tile, mode)
+# so the decompiler sees the data flow.
+:MOVD2A mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, tile_srca_mov
+        is opcode=0x08 & mov_dest_32b_lo & mov_src & mov_src_tile
+         & mov_addr_mode & mov_instr_mod & mov_dst & mov_dst_tile
+         & tile_srca_mov {
+    TensixMovTile(tile_srca_mov, dstreg, 0:1);
+}
+
+:MOVDBGA2D mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, tile_dest_mov
+        is opcode=0x09 & mov_dest_32b_lo & mov_src & mov_addr_mode
+         & mov_instr_mod & mov_dst & mov_dst_tile & tile_dest_mov {
+    TensixMovTile(tile_dest_mov, srca, 1:1);
+}
+
+:MOVD2B mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, mov_dst
+        is opcode=0x0a & mov_dest_32b_lo & mov_src & mov_addr_mode
+         & mov_instr_mod & mov_dst {
+    TensixMovTile(srcb, dstreg, 2:1);
+}
+
+:MOVB2A mov_src, mov_addr_mode, mov_instr_mod, tile_srca_mov
+        is opcode=0x0b & mov_src & mov_src_tile & mov_addr_mode
+         & mov_instr_mod & mov_dst & tile_srca_mov {
+    TensixMovTile(tile_srca_mov, srcb, 3:1);
+}
+
+:MOVA2D mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, tile_dest_mov
+        is opcode=0x12 & mov_dest_32b_lo & mov_src & mov_addr_mode
+         & mov_instr_mod & mov_dst & mov_dst_tile & tile_dest_mov {
+    TensixMovTile(tile_dest_mov, srca, 4:1);
+}
+
+:MOVB2D mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, tile_dest_mov
+        is opcode=0x13 & mov_dest_32b_lo & mov_src & mov_addr_mode
+         & mov_instr_mod & mov_dst & mov_dst_tile & tile_dest_mov {
+    TensixMovTile(tile_dest_mov, srcb, 5:1);
+}
 
 # --- Tile shift ---------------------------------------------------------
+# ckernel_ops.h:TT_OP_SHIFTXA / SHIFTXB
 # TT_OP(0x17, (((log2_amount2) << 2) + ((shift_mode) << 0)))
 :SHIFTXA operand24     is opcode=0x17 & operand24 { TensixShiftXA(operand24:4); }
 # TT_OP(0x18, (((addr_mode) << 15) + ((rot_shift) << 10) + ((shift_row) << 0)))

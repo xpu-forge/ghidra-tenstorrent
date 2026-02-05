@@ -3,14 +3,14 @@ opcode_hex,opcode_dec,mnemonic,category,operands,description,source
 0x02,2,NOP,control,none,No operation,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x03,3,MOP_CFG,control,mop_cfg_zmask,MOP zmask_hi16 setup,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x04,4,REPLAY,control,"start_idx,len,exec_while,load_mode",Load/execute replay-buffer slot,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x08,8,MOVD2A,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move DEST -> SrcA,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x09,9,MOVDBGA2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Debug move SrcA -> DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x0a,10,MOVD2B,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move DEST -> SrcB,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x0b,11,MOVB2A,math,"srca,addr_mode,instr_mod,srcb",Move SrcB -> SrcA,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x10,16,ZEROACC,math,"clear_mode,addr_mode,dst",Zero DEST accumulator,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x11,17,ZEROSRC,math,"zero_val,write_mode,bank_mask,src_mask",Zero SrcA/SrcB tiles,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x12,18,MOVA2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move SrcA -> DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x13,19,MOVB2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst",Move SrcB -> DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x08,8,MOVD2A,math,"dest_32b_lo,src,addr_mode,instr_mod,dst_tile","Move DEST -> SrcA (M3: tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x09,9,MOVDBGA2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst_tile","Debug move SrcA -> DEST (M3: tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x0a,10,MOVD2B,math,"dest_32b_lo,src,addr_mode,instr_mod,dst_tile","Move DEST -> SrcB (M3: tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x0b,11,MOVB2A,math,"src_tile,addr_mode,instr_mod,srcb","Move SrcB -> SrcA (M3: tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x10,16,ZEROACC,math,"clear_mode,addr_mode,dst_tile","Zero DEST accumulator (M3: clears dest_dvalid + selected tile slot)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x11,17,ZEROSRC,math,"zero_val,write_mode,bank_mask,src_mask","Zero SrcA/SrcB tiles (M3: clears srca_dvalid + srcb_dvalid)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x12,18,MOVA2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst_tile","Move SrcA -> DEST (M3: tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x13,19,MOVB2D,math,"dest_32b_lo,src,addr_mode,instr_mod,dst_tile","Move SrcB -> DEST (M3: tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
 0x17,23,SHIFTXA,math,"log2_amount2,shift_mode",Shift SrcA along X,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x18,24,SHIFTXB,math,"addr_mode,rot_shift,shift_row",Shift SrcB along X,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x1a,26,SETASHRMH0,pack,operand24,Set per-channel auto-shift 0,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
@@ -18,25 +18,25 @@ opcode_hex,opcode_dec,mnemonic,category,operands,description,source
 0x1c,28,SETASHRMV,pack,operand24,Set auto-shift mask value,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x1d,29,SETPKEDGOF,pack,operand24,Set packer edge offset,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x1e,30,SETASHRMH,pack,operand24,Set auto-shift mask high,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x22,34,CONV3S1,math,"cleardv,rotate_weights,addr_mode,dst","3x1 convolution, stride 1",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x23,35,CONV3S2,math,"cleardv,rotate_weights,addr_mode,dst","3x1 convolution, stride 2",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x24,36,MPOOL3S1,math,"cleardv,addr_mode,idx_en,dst","3x1 max-pool, stride 1",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x25,37,APOOL3S1,math,"cleardv,addr_mode,idx_en,dst","3x1 avg-pool, stride 1",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x26,38,MVMUL,math,"cleardv,mod19,addr_mode,dst",Matrix multiply into DEST,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x27,39,ELWMUL,math,"cleardv,dest_acc,mod19,addr_mode,dst",Elementwise multiply,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x28,40,ELWADD,math,"cleardv,dest_acc,mod19,addr_mode,dst",Elementwise add,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x29,41,DOTPV,math,"cleardv,dest_acc,mod19,addr_mode,dst",Dot-product vector,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x30,48,ELWSUB,math,"cleardv,dest_acc,mod19,addr_mode,dst",Elementwise sub,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x31,49,MPOOL3S2,math,"cleardv,addr_mode,idx_en,dst","3x1 max-pool, stride 2",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x32,50,APOOL3S2,math,"cleardv,addr_mode,idx_en,dst","3x1 avg-pool, stride 2",tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x33,51,GMPOOL,math,"cleardv,mod19,addr_mode,idx_en,dst",Gather max-pool,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x34,52,GAPOOL,math,"cleardv,mod19,addr_mode,idx_en,dst",Gather avg-pool,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x35,53,GATESRCRST,math,"reset_b,reset_a",Gate SrcA/SrcB valid reset,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x36,54,CLEARDVALID,math,"cleardvalid,reset",Clear data-valid flag on a tile,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x37,55,SETRWC,control,"clear_ab,cr,d,b,a,bitmask",Set RWC counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x38,56,INCRWC,control,"cr,d,b,a",Increment RWC counters,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x39,57,SETIBRWC,control,"cr,bias,set_inc",Set RWC bias (intermediate-buffer mode),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
-0x3a,58,MFCONV3S1,math,"cleardv,rotate_weights,addr_mode,dst",MATH-fed 3x1 convolution,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
+0x22,34,CONV3S1,math,"cleardv,rotate_weights,addr_mode,dst_tile","3x1 convolution stride 1 (M3: DEST/SrcA/SrcB tile-bank routed, cleardv mask updates srca/srcb_dvalid)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x23,35,CONV3S2,math,"cleardv,rotate_weights,addr_mode,dst_tile","3x1 convolution stride 2 (M3: DEST/SrcA/SrcB tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x24,36,MPOOL3S1,math,"cleardv,addr_mode,idx_en,dst_tile","3x1 max-pool stride 1 (M3: DEST/SrcA tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x25,37,APOOL3S1,math,"cleardv,addr_mode,idx_en,dst_tile","3x1 avg-pool stride 1 (M3: DEST/SrcA tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x26,38,MVMUL,math,"cleardv,mod19,addr_mode,dst_tile","Matrix multiply DEST[d]+=SrcA*SrcB (M3: tile-bank routed, cleardv bit0 clears srca_dvalid, bit1 clears srcb_dvalid)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x27,39,ELWMUL,math,"cleardv,dest_acc,mod19,addr_mode,dst_tile","Elementwise multiply (M3: DEST/SrcA/SrcB tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x28,40,ELWADD,math,"cleardv,dest_acc,mod19,addr_mode,dst_tile","Elementwise add (M3: DEST/SrcA/SrcB tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x29,41,DOTPV,math,"cleardv,dest_acc,mod19,addr_mode,dst_tile","Dot-product vector (M3: DEST/SrcA/SrcB tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x30,48,ELWSUB,math,"cleardv,dest_acc,mod19,addr_mode,dst_tile","Elementwise sub (M3: DEST/SrcA/SrcB tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x31,49,MPOOL3S2,math,"cleardv,addr_mode,idx_en,dst_tile","3x1 max-pool stride 2 (M3: DEST/SrcA tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x32,50,APOOL3S2,math,"cleardv,addr_mode,idx_en,dst_tile","3x1 avg-pool stride 2 (M3: DEST/SrcA tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x33,51,GMPOOL,math,"cleardv,mod19,addr_mode,idx_en,dst_tile","Gather max-pool (M3: DEST/SrcA tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x34,52,GAPOOL,math,"cleardv,mod19,addr_mode,idx_en,dst_tile","Gather avg-pool (M3: DEST/SrcA tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x35,53,GATESRCRST,math,"reset_b,reset_a","Gate SrcA/SrcB valid reset (M3: clears srca_dvalid/srcb_dvalid)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x36,54,CLEARDVALID,math,"cleardvalid,reset","Clear data-valid flag (M3: zeros srca/srcb_dvalid)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x37,55,SETRWC,control,"clear_ab,cr,d,b,a,bitmask","Set RWC counters (M3: bitmask-driven rwc_a/b/d/bias writes, clear_ab clears srca/srcb_dvalid)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x38,56,INCRWC,control,"cr,d,b,a","Increment RWC counters (M3: rwc_a+=a, rwc_b+=b, rwc_d+=d, rwc_bias+=cr)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x39,57,SETIBRWC,control,"cr,bias,set_inc","Set RWC bias (M3: set_inc bit 0 toggles set vs increment of rwc_bias)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+0x3a,58,MFCONV3S1,math,"cleardv,rotate_weights,addr_mode,dst_tile","MATH-fed 3x1 convolution (M3: DEST/SrcA/SrcB tile-bank routed)",tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
 0x40,64,XMOV,pack,operand24,Cross-mover (L1 <-> PACK/UNPACK),tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x41,65,PACR,pack,"addr_mode,zero_wr,pack_sel,ovrd_tid,concat,flush,last",Pack tile to L1,tt-metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h
 0x42,66,UNPACR,pack,"block_sel,addr_mode,cfg_ctx_cnt,cfg_ctx_id,addrcnt_ctx,ovrd_tid,setdatvalid,rareb_en,zerowrite2,autoinc_ctx,rowsearch,cacheflush,last",Unpack from L1 to SrcA/SrcB (13 sub-fields broken out in M2),tt-metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
