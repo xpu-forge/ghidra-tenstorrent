@@ -1,0 +1,74 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Blackhole-specific opcode additions
+#
+# Source: tt_metal/tt-llk/tt_llk_blackhole/common/inc/ckernel_ops.h
+#
+# This file is @include'd from tensix_blackhole.slaspec only. It carries
+# ops that exist on Blackhole but not on Wormhole. The Wormhole subset of
+# post-Grayskull additions is in tensix_wormhole_ext.sinc, which
+# tensix_blackhole.slaspec also @include's.
+#
+# Covered (Blackhole-only deltas vs Wormhole):
+#   MOVDBGB2D     — SrcB debug -> DEST mover (debug-only, BH SparseCore)
+#   CFGSHIFTMASK  — config-space shift+mask write
+#   RESOURCEDECL  — SparseCore resource declaration
+#   STREAMWAIT    — third-gen SparseCore stream wait
+#   STREAMWRCFG   — third-gen SparseCore stream config write
+#   SFPARECIP     — SFP approximate reciprocal
+#   SFPGT         — SFP greater-than comparison
+#   SFPLE         — SFP less-than-or-equal comparison
+#   SFPMUL24      — SFP 24-bit integer multiply
+# ============================================================================
+
+# --- MOVDBGB2D ----------------------------------------------------------
+# ckernel_ops.h:TT_OP_MOVDBGB2D — debug-mode SrcB -> DEST tile mover.
+# Same encoding shape as MOVB2D (0x13) but opcode 0x19 (per BH header).
+:MOVDBGB2D mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, tile_dest_mov
+        is opcode=0x19 & mov_dest_32b_lo & mov_src & mov_addr_mode
+         & mov_instr_mod & mov_dst & mov_dst_tile & tile_dest_mov {
+    TensixMovTile(tile_dest_mov, srcb, 6:1);
+}
+
+# --- CFGSHIFTMASK -------------------------------------------------------
+# ckernel_ops.h:TT_OP_CFGSHIFTMASK — config-space shift+mask write.
+# Encodes a shifted-mask update onto a config register; treated as a
+# specialized RMW for the decompiler.
+:CFGSHIFTMASK operand24    is opcode=0xb7 & operand24 { TensixRmwCib(operand24:4); }
+
+# --- RESOURCEDECL -------------------------------------------------------
+# ckernel_ops.h:TT_OP_RESOURCEDECL — declare a SparseCore resource (BH
+# third-generation SparseCore feature).
+:RESOURCEDECL operand24    is opcode=0xb8 & operand24 { TensixDmaReg(operand24:4); }
+
+# --- STREAMWAIT ---------------------------------------------------------
+# ckernel_ops.h:TT_OP_STREAMWAIT — third-gen SparseCore stream wait.
+:STREAMWAIT operand24      is opcode=0xa7 & operand24 { TensixStallWait(operand24:2, operand24:2); }
+
+# --- STREAMWRCFG --------------------------------------------------------
+# ckernel_ops.h:TT_OP_STREAMWRCFG — third-gen SparseCore stream config write.
+:STREAMWRCFG operand24     is opcode=0xa8 & operand24 { TensixWrCfg(operand24:4); }
+
+# --- SFP Blackhole-only ops ---------------------------------------------
+# SFPARECIP (0x96): approximate reciprocal — same shape as SFPMOV.
+:SFPARECIP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x96 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPGT (0x97): greater-than compare into condition code.
+:SFPGT sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
+        is opcode=0x97 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
+    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
+}
+
+# SFPLE (0x98): less-than-or-equal compare into condition code.
+:SFPLE sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
+        is opcode=0x98 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
+    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
+}
+
+# SFPMUL24 (0x99): 24-bit integer multiply — same 3-source shape as SFPMUL.
+:SFPMUL24 sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_arith_mod1
+        is opcode=0x99 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_arith_mod1 {
+    TensixSfpuMul(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_arith_mod1);
+}

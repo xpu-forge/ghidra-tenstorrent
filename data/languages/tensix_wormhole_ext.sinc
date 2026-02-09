@@ -1,0 +1,180 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Wormhole (b0) -specific opcodes
+#
+# Source: tt_metal/tt-llk/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+#
+# This file is @include'd from tensix_wormhole.slaspec only. It carries
+# ops that exist on Wormhole (and Blackhole) but not on Grayskull. The
+# Blackhole-only superset on top of Wormhole lives in
+# tensix_blackhole_ext.sinc; this file is the Wormhole subset of those
+# common-but-post-Grayskull additions.
+#
+# All ops here are also present in Blackhole — tensix_blackhole.slaspec
+# @include's this file as well to avoid duplication.
+#
+# Covered:
+#   MFCONV3S1     0x3a  — MATH-fed 3x1 convolution (not in Grayskull)
+#   MOVD2B        0x0a  — DEST -> SrcB tile mover (not in Grayskull)
+#   MOVB2A        0x0b  — SrcB -> SrcA tile mover (not in Grayskull)
+#   REPLAY        0x04  — REPLAY buffer load/execute (documented but
+#                          unused on Grayskull; production-only on WH+BH)
+#   SETIBRWC      0x39  — intermediate-buffer RWC set (post-Grayskull)
+#   PACR_SETREG   0x4a  — PACK pipeline register write (post-Grayskull)
+#   RMWCIB0..3    0xb3..0xb6  — read-modify-write config IB lanes
+#   SHIFTXB       0x18  — SrcB row shift (post-Grayskull)
+#   SFP_STOCH_RND 0x8e  — SFP stochastic round
+#   SFPCAST       0x90  — SFP type-cast
+#   SFPCONFIG     0x91  — SFP config-reg write
+#   SFPSWAP       0x92  — SFP lane swap
+#   SFPLOADMACRO  0x93  — SFP macro load
+#   SFPSHFT2      0x94  — second-form SFP shift
+#   SFPLUTFP32    0x95  — SFP FP32 LUT
+#   SFPXOR        0x8d  — SFP bitwise XOR
+#   SFPNOP        — SFP no-op (post-Grayskull SFPU)
+#   SFPTRANSP     0x8c  — SFP transpose
+#   TRNSPSRCB     — SrcB transpose (post-Grayskull)
+#   TBUFCMD       — Texture-buffer command (post-Grayskull)
+# ============================================================================
+
+# --- MFCONV3S1 ----------------------------------------------------------
+# ckernel_ops.h:TT_OP_MFCONV3S1 — same shape as CONV3S1 but MATH-fed.
+:MFCONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, tile_dest_conv
+        is opcode=0x3a & conv_cleardv & conv_rotate & conv_addr_mode
+         & conv_dst_tile & tile_dest_conv & conv_dst {
+    local cdv:1 = conv_cleardv:1;
+    TensixConvOp(tile_dest_conv, srca, srcb, conv_rotate:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
+}
+
+# --- Tile mover (post-Grayskull subset: MOVD2B / MOVB2A) ----------------
+# ckernel_ops.h:TT_OP_MOVD2B / TT_OP_MOVB2A
+# Shared layout (see tensix_elw.sinc): (((dest_32b_lo) << 23) + ((src) << 17)
+#   + ((addr_mode) << 15) + ((instr_mod) << 12) + ((dst) << 0))
+:MOVD2B mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, mov_dst
+        is opcode=0x0a & mov_dest_32b_lo & mov_src & mov_addr_mode
+         & mov_instr_mod & mov_dst {
+    TensixMovTile(srcb, dstreg, 2:1);
+}
+
+:MOVB2A mov_src, mov_addr_mode, mov_instr_mod, tile_srca_mov
+        is opcode=0x0b & mov_src & mov_src_tile & mov_addr_mode
+         & mov_instr_mod & mov_dst & tile_srca_mov {
+    TensixMovTile(tile_srca_mov, srcb, 3:1);
+}
+
+# --- REPLAY -------------------------------------------------------------
+# ckernel_ops.h:TT_OP_REPLAY
+# Bit layout: start_idx(5) + len(5) + exec_while_load(1) + load_mode(1)
+:REPLAY rpl_start_idx, rpl_len, rpl_exec_while, rpl_load_mode
+                           is opcode=0x04 & rpl_start_idx & rpl_len & rpl_exec_while & rpl_load_mode {
+    TensixReplay(rpl_start_idx:2, rpl_len:2, rpl_exec_while:1, rpl_load_mode:1);
+}
+
+# --- SETIBRWC -----------------------------------------------------------
+# ckernel_ops.h:TT_OP_SETIBRWC
+# TT_OP(0x39, (((rwc_cr) << 18) + ((rwc_bias) << 6) + ((set_inc_ctrl) << 0)))
+:SETIBRWC ibrwc_cr, ibrwc_bias, ibrwc_set_inc
+                           is opcode=0x39 & ibrwc_cr & ibrwc_bias
+                            & ibrwc_set_inc {
+    TensixSetIbRwc(ibrwc_cr:1, ibrwc_bias:2, ibrwc_set_inc:1);
+    local si:1 = ibrwc_set_inc:1;
+    if ((si & 0x01) == 0) goto <set_mode>;
+    rwc_bias = rwc_bias + zext(ibrwc_bias:2);
+    goto <done>;
+    <set_mode>
+    rwc_bias = zext(ibrwc_bias:2);
+    <done>
+}
+
+# --- PACR_SETREG --------------------------------------------------------
+# ckernel_ops.h:TT_OP_PACR_SETREG (7 sub-fields):
+#   push(1) | addr_sel(1) | wr_data(10) | pack_sel(4) | stream_id(6)
+#   | flush(1) | last(1)
+:PACR_SETREG psr_push, psr_addr_sel, psr_wr_data, psr_pack_sel,
+             psr_stream_id, psr_flush, psr_last
+        is opcode=0x4a & psr_push & psr_addr_sel & psr_wr_data
+         & psr_pack_sel & psr_stream_id & psr_flush & psr_last {
+    TensixPackSetReg(psr_push:1, psr_addr_sel:1, psr_wr_data:2,
+                     psr_pack_sel:1, psr_stream_id:1, psr_flush:1,
+                     psr_last:1);
+}
+
+# --- RMWCIB0..3 ---------------------------------------------------------
+# ckernel_ops.h:TT_OP_RMWCIB0..3 — read-modify-write config IB (lanes 0..3)
+:RMWCIB0 operand24   is opcode=0xb3 & operand24 { TensixRmwCib(operand24:4); }
+:RMWCIB1 operand24   is opcode=0xb4 & operand24 { TensixRmwCib(operand24:4); }
+:RMWCIB2 operand24   is opcode=0xb5 & operand24 { TensixRmwCib(operand24:4); }
+:RMWCIB3 operand24   is opcode=0xb6 & operand24 { TensixRmwCib(operand24:4); }
+
+# --- SHIFTXB ------------------------------------------------------------
+# ckernel_ops.h:TT_OP_SHIFTXB
+# TT_OP(0x18, (((addr_mode) << 15) + ((rot_shift) << 10) + ((shift_row) << 0)))
+:SHIFTXB operand24     is opcode=0x18 & operand24 { TensixShiftXB(operand24:4); }
+
+# --- TRNSPSRCB ----------------------------------------------------------
+# ckernel_ops.h:TT_OP_TRNSPSRCB — transpose SrcB (post-Grayskull).
+:TRNSPSRCB operand24   is opcode=0x14 & operand24 { TensixTransposeSrcB(operand24:4); }
+
+# --- TBUFCMD ------------------------------------------------------------
+# ckernel_ops.h:TT_OP_TBUFCMD — Texture-buffer command (post-Grayskull).
+# Operand layout in tt-llk wormhole_b0 header.
+:TBUFCMD operand24     is opcode=0x4b & operand24 { TensixDmaReg(operand24:4); }
+
+# --- SFP post-Grayskull additions ---------------------------------------
+# SFPXOR (0x8d): bitwise XOR — generic imm12/lreg_c/lreg_dest/mod1 layout.
+:SFPXOR  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x8d & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPTRANSP (0x8c): lane transpose.
+:SFPTRANSP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x8c & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPSHFT2 (0x94): second-form shift — uses sfp_shft_mod sub-table.
+:SFPSHFT2 sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_shft_mod
+        is opcode=0x94 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_shft_mod {
+    TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_shft_mod);
+}
+
+# SFPSWAP (0x92): lane swap — same shape as SFPMOV.
+:SFPSWAP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x92 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuMov(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPCAST (0x90): type cast (FP32 <-> FP16 / int).
+:SFPCAST sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x90 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuCast(sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPCONFIG (0x91): SFPU config-reg write.
+:SFPCONFIG sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x91 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuConfig(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPLOADMACRO (0x93): macro load (L/S form, same as SFPLOAD).
+:SFPLOADMACRO sfp_lreg, sfp_ls_mod0, sfp_addrmode, sfp_dst14
+        is opcode=0x93 & sfp_lreg & sfp_ls_mod0 & sfp_addrmode & sfp_dst14 {
+    TensixSfpuLoad(sfp_lreg:1, sfp_ls_mod0, sfp_addrmode:1, sfp_dst14:2);
+}
+
+# SFPLUTFP32 (0x95): FP32 LUT op.
+:SFPLUTFP32 sfpi_dest, sfp_generic_mod1
+        is opcode=0x95 & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuLut(sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFP_STOCH_RND (0x8e): stochastic round — imm12/lreg_c/lreg_dest/mod1.
+:SFP_STOCH_RND sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x8e & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuStochRnd(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+}
+
+# SFPNOP (no opcode byte — uses 0x8f reserved slot per tt-llk).
+:SFPNOP operand24    is opcode=0x8f & operand24 { TensixNop(); }

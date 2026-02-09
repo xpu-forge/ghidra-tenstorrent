@@ -1,0 +1,38 @@
+# ============================================================================
+# Tenstorrent Tensix engine — Grayskull-specific opcodes / encoding variants
+#
+# Source: tt_metal/tt-llk-gs/common/inc/ckernel_ops.h
+# (Grayskull's tt-llk lives in tenstorrent/tt-llk-gs; tt-llk hosts only
+# wormhole_b0 / blackhole / quasar after the upstream split.)
+#
+# This file is @include'd from tensix_grayskull.slaspec only. It carries:
+#   - Encoding-shape variants that differ between Grayskull and the later
+#     two generations (e.g. DOTPV — Grayskull lacks the `dest_accum_en`
+#     bit at position 21, so its mod19 occupies bits 19..23 with no
+#     dest_accum_en gap).
+#
+# Note: Grayskull has NO opcodes that the Wormhole / Blackhole headers
+# lack. The "Grayskull-only" delta is purely in operand layout (DOTPV
+# mod19 width). All other opcodes are a subset of the Wormhole table.
+# ============================================================================
+
+# --- DOTPV (Grayskull variant) ------------------------------------------
+# ckernel_ops.h:TT_OP_DOTPV (tt-llk-gs)
+# TT_OP(0x29, (((clear_dvalid) << 22) + ((instr_mod) << 19)
+#                + ((addr_mode) << 15) + ((dst) << 0)))
+#
+# Difference vs Wormhole / Blackhole: Grayskull has no `dest_accum_en`
+# bit at position 21; its instr_mod occupies bits 19..21 only (3-bit
+# field), and bit 21 is reserved-zero rather than a dedicated accumulate
+# enable. We model this by reusing the same `math_mod19` / `math_addr_mode`
+# / `math_dst` sub-fields from tensix_base.sinc but routing through
+# TensixDotpv with no dest_accum_en argument so the decompiler sees the
+# Grayskull-specific lifecycle.
+:DOTPV math_cleardv, math_mod19, math_addr_mode, tile_dest_math
+        is opcode=0x29 & math_cleardv & math_mod19 & math_addr_mode
+         & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixDotpv(tile_dest_math, srca, srcb, 0:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
+}
