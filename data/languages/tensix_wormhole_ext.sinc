@@ -36,6 +36,23 @@
 #   TBUFCMD       — Texture-buffer command (post-Grayskull)
 # ============================================================================
 
+# --- DOTPV (Wormhole/Blackhole variant) ---------------------------------
+# ckernel_ops.h:TT_OP_DOTPV (tt-llk wormhole_b0)
+# TT_OP(0x29, (((clear_dvalid) << 22) + ((dest_accum_en) << 21)
+#                + ((instr_mod19) << 19) + ((addr_mode) << 15) + ((dst) << 0)))
+#
+# Difference vs Grayskull: bit 21 is `dest_accum_en` (a dedicated
+# accumulate-enable). Grayskull lacks this bit (Grayskull DOTPV lives
+# in tensix_grayskull_ext.sinc with no dest_accum_en field).
+:DOTPV math_cleardv, math_dest_acc, math_mod19, math_addr_mode, tile_dest_math
+        is opcode=0x29 & math_cleardv & math_dest_acc & math_mod19
+         & math_addr_mode & math_dst_tile & tile_dest_math & math_dst {
+    local cdv:1 = math_cleardv:1;
+    TensixDotpv(tile_dest_math, srca, srcb, math_dest_acc:1);
+    srca_dvalid = srca_dvalid & ~(cdv & 0x01);
+    srcb_dvalid = srcb_dvalid & ~((cdv >> 1) & 0x01);
+}
+
 # --- MFCONV3S1 ----------------------------------------------------------
 # ckernel_ops.h:TT_OP_MFCONV3S1 — same shape as CONV3S1 but MATH-fed.
 :MFCONV3S1 conv_cleardv, conv_rotate, conv_addr_mode, tile_dest_conv

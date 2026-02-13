@@ -22,23 +22,25 @@
 # instead of
 #   SFPSETCC 0x0, ...
 #
-# Covered (M1 + M2):
+# Covered (M1 + M2; shared cross-generation set — present in Grayskull,
+# Wormhole, AND Blackhole):
 #   SFPLOAD       0x70    SFPSTORE     0x72    SFPLUT       0x73
-#   SFPLOADI      0x71    SFPLOADMACRO 0x93
+#   SFPLOADI      0x71
 #   SFPADDI       0x75    SFPMULI      0x74
 #   SFPMAD        0x84    SFPADD       0x85    SFPMUL       0x86
 #   SFPMOV        0x7c    SFPABS       0x7d    SFPAND       0x7e
 #   SFPOR         0x7f    SFPNOT       0x80    SFPLZ        0x81
-#   SFPXOR        0x8d
-#   SFPSHFT       0x7a    SFPSHFT2     0x94
+#   SFPSHFT       0x7a
 #   SFPIADD       0x79    SFPDIVP2     0x76
 #   SFPEXEXP      0x77    SFPEXMAN     0x78
 #   SFPSETEXP     0x82    SFPSETMAN    0x83    SFPSETSGN    0x89
 #   SFPPUSHC      0x87    SFPPOPC      0x88    SFPENCC      0x8a
 #   SFPCOMPC      0x8b    SFPSETCC     0x7b
-#   SFPTRANSP     0x8c    SFPSWAP      0x92
-#   SFPCAST       0x90    SFPCONFIG    0x91    SFPLUTFP32   0x95
-#   SFP_STOCH_RND 0x8e
+#
+# Wormhole/Blackhole-only SFPU ops (SFPLOADMACRO, SFPXOR, SFPSHFT2,
+# SFPCAST, SFPCONFIG, SFPSWAP, SFPLUTFP32, SFP_STOCH_RND, SFPTRANSP,
+# SFPNOP, SFPARECIP, SFPGT, SFPLE, SFPMUL24) live in
+# tensix_wormhole_ext.sinc / tensix_blackhole_ext.sinc.
 # ============================================================================
 
 # --- Load/Store form ----------------------------------------------------
@@ -60,10 +62,8 @@
     TensixSfpuLut(sfp_lreg:1, sfp_ls_mod0, sfp_dst14:2);
 }
 
-:SFPLOADMACRO sfp_lreg, sfp_ls_mod0, sfp_addrmode, sfp_dst14
-        is opcode=0x93 & sfp_lreg & sfp_ls_mod0 & sfp_addrmode & sfp_dst14 {
-    TensixSfpuLoad(sfp_lreg:1, sfp_ls_mod0, sfp_addrmode:1, sfp_dst14:2);
-}
+# Note: SFPLOADMACRO (0x93) is Wormhole/Blackhole-only — see
+# tensix_wormhole_ext.sinc.
 
 # --- Immediate-form ALU (LOADI / ADDI / MULI) ---------------------------
 # SFPLOADI mod0: 2=IMM16_U, 8=UPPER16, 10=LOWER16 (per ckernel_sfpu_load_config.h).
@@ -133,10 +133,7 @@
     TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }
 
-:SFPXOR  sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
-        is opcode=0x8d & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
-    TensixSfpuLogic(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
-}
+# Note: SFPXOR (0x8d) is Wormhole/Blackhole-only — see tensix_wormhole_ext.sinc.
 
 # --- Shifts -------------------------------------------------------------
 # SFPSHFT instr_mod1 uses the sfp_shft_mod sub-table (direction + arith/logical).
@@ -145,10 +142,7 @@
     TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_shft_mod);
 }
 
-:SFPSHFT2 sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_shft_mod
-        is opcode=0x94 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_shft_mod {
-    TensixSfpuShft(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_shft_mod);
-}
+# Note: SFPSHFT2 (0x94) is Wormhole/Blackhole-only — see tensix_wormhole_ext.sinc.
 
 # --- Integer add / divide-by-power-of-two -------------------------------
 # SFPIADD instr_mod1 encodes sign-flip / immediate-use / update-cc bits.
