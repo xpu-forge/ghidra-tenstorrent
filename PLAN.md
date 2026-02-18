@@ -2,6 +2,16 @@
 
 ## Status
 
+- **Phase 6 M4 in progress**: per-gen .sinc ext files created
+  (`tensix_grayskull_ext.sinc`, `tensix_wormhole_ext.sinc`,
+  `tensix_blackhole_ext.sinc`) in commit `9c79e46`; partial relocation of
+  Wormhole-only SFPU ops out of the shared `tensix_sfpu.sinc` into
+  `tensix_wormhole_ext.sinc` in commit `81b30ab`. Full move + new-op
+  ingestion from the latest tt-llk headers + variant-slaspec wiring +
+  CSV per-gen tagging deferred to M4b. SLEIGH still compiles for 3/3
+  variants and tests pass at this partial state.
+
+
 Phase 3 M2 complete at commit `3b6d109`. The SLEIGH module
 now decodes UNPACR / UNPACR_NOP / PACR / PACR_SETREG into their named
 sub-fields and pretty-prints every SFPU `instr_mod0` / `instr_mod1`
