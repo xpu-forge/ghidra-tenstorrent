@@ -163,7 +163,6 @@ class TestUpstreamVsSleigh:
     # commit as the .sinc change.
     KNOWN_WORMHOLE_MISMATCHES = {
         # mnemonic: (sleigh_byte, upstream_byte, reason)
-        "TRNSPSRCB": (0x14, 0x16, "Phase 2 import used the older tt-metal/hw/inc encoding; tt-llk renumbered. M4b cleanup."),
     }
 
     KNOWN_BLACKHOLE_MISMATCHES = {
@@ -174,7 +173,6 @@ class TestUpstreamVsSleigh:
         "SFPARECIP": (0x96, 0x99, "SFPU op shifted on Blackhole — needs M4b per-gen split."),
         "SFPLE": (0x98, 0x96, "SFPU op shifted on Blackhole."),
         "SFPMUL24": (0x99, 0x98, "SFPU op shifted on Blackhole."),
-        "TRNSPSRCB": (0x14, 0x16, "Same as wormhole_b0 — Phase 2 value carried over."),
     }
 
     def _check(self, sleigh: Dict[str, int], upstream: Dict[str, int],

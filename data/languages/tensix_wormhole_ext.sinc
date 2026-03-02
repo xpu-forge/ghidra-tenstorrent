@@ -131,7 +131,10 @@
 
 # --- TRNSPSRCB ----------------------------------------------------------
 # ckernel_ops.h:TT_OP_TRNSPSRCB — transpose SrcB (post-Grayskull).
-:TRNSPSRCB operand24   is opcode=0x14 & operand24 { TensixTransposeSrcB(operand24:4); }
+# tt-llk wormhole_b0/blackhole both encode this as opcode 0x16. The earlier
+# Phase 2 import used 0x14 from a stale tt-metal/hw/inc snapshot; tt-llk is
+# the canonical source.
+:TRNSPSRCB operand24   is opcode=0x16 & operand24 { TensixTransposeSrcB(operand24:4); }
 
 # --- TBUFCMD ------------------------------------------------------------
 # ckernel_ops.h:TT_OP_TBUFCMD — Texture-buffer command (post-Grayskull).
