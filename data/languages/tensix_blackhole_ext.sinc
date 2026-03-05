@@ -49,10 +49,12 @@
 :STREAMWRCFG operand24     is opcode=0xa8 & operand24 { TensixWrCfg(operand24:4); }
 
 # --- SFP Blackhole-only ops ---------------------------------------------
-# SFPARECIP (0x96): approximate reciprocal — same shape as SFPMOV.
-:SFPARECIP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
-        is opcode=0x96 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
-    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
+# Opcode bytes per tt-llk blackhole/common/inc/ckernel_ops.h (canonical).
+#
+# SFPLE (0x96): less-than-or-equal compare into condition code.
+:SFPLE sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
+        is opcode=0x96 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
+    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
 }
 
 # SFPGT (0x97): greater-than compare into condition code.
@@ -61,14 +63,14 @@
     TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
 }
 
-# SFPLE (0x98): less-than-or-equal compare into condition code.
-:SFPLE sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_setcc_pred
-        is opcode=0x98 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_setcc_pred {
-    TensixSfpuSetcc(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_setcc_pred);
+# SFPMUL24 (0x98): 24-bit integer multiply — same 3-source shape as SFPMUL.
+:SFPMUL24 sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_arith_mod1
+        is opcode=0x98 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_arith_mod1 {
+    TensixSfpuMul(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_arith_mod1);
 }
 
-# SFPMUL24 (0x99): 24-bit integer multiply — same 3-source shape as SFPMUL.
-:SFPMUL24 sfp_src_a, sfp_src_b, sfp_src_c, sfp_dest, sfp_arith_mod1
-        is opcode=0x99 & sfp_src_a & sfp_src_b & sfp_src_c & sfp_dest & sfp_arith_mod1 {
-    TensixSfpuMul(sfp_src_a:1, sfp_src_b:1, sfp_src_c:1, sfp_dest:1, sfp_arith_mod1);
+# SFPARECIP (0x99): approximate reciprocal — same shape as SFPMOV.
+:SFPARECIP sfpi_imm12, sfpi_lregc, sfpi_dest, sfp_generic_mod1
+        is opcode=0x99 & sfpi_imm12 & sfpi_lregc & sfpi_dest & sfp_generic_mod1 {
+    TensixSfpuOp(sfpi_imm12:2, sfpi_lregc:1, sfpi_dest:1, sfp_generic_mod1);
 }

@@ -170,9 +170,6 @@ class TestUpstreamVsSleigh:
         "CFGSHIFTMASK": (0xb7, 0xb8, "Blackhole-specific renumber."),
         "RESOURCEDECL": (0xb8, 0x05, "Major renumber on Blackhole — pre-Wormhole-era SLEIGH value."),
         "STREAMWRCFG": (0xa8, 0xb7, "Blackhole renumber."),
-        "SFPARECIP": (0x96, 0x99, "SFPU op shifted on Blackhole — needs M4b per-gen split."),
-        "SFPLE": (0x98, 0x96, "SFPU op shifted on Blackhole."),
-        "SFPMUL24": (0x99, 0x98, "SFPU op shifted on Blackhole."),
     }
 
     def _check(self, sleigh: Dict[str, int], upstream: Dict[str, int],
