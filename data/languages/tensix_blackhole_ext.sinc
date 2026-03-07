@@ -32,13 +32,13 @@
 # --- CFGSHIFTMASK -------------------------------------------------------
 # ckernel_ops.h:TT_OP_CFGSHIFTMASK — config-space shift+mask write.
 # Encodes a shifted-mask update onto a config register; treated as a
-# specialized RMW for the decompiler.
-:CFGSHIFTMASK operand24    is opcode=0xb7 & operand24 { TensixRmwCib(operand24:4); }
+# specialized RMW for the decompiler. tt-llk blackhole opcode 0xb8.
+:CFGSHIFTMASK operand24    is opcode=0xb8 & operand24 { TensixRmwCib(operand24:4); }
 
 # --- RESOURCEDECL -------------------------------------------------------
 # ckernel_ops.h:TT_OP_RESOURCEDECL — declare a SparseCore resource (BH
-# third-generation SparseCore feature).
-:RESOURCEDECL operand24    is opcode=0xb8 & operand24 { TensixDmaReg(operand24:4); }
+# third-generation SparseCore feature). tt-llk blackhole opcode 0x05.
+:RESOURCEDECL operand24    is opcode=0x05 & operand24 { TensixDmaReg(operand24:4); }
 
 # --- STREAMWAIT ---------------------------------------------------------
 # ckernel_ops.h:TT_OP_STREAMWAIT — third-gen SparseCore stream wait.
@@ -46,7 +46,8 @@
 
 # --- STREAMWRCFG --------------------------------------------------------
 # ckernel_ops.h:TT_OP_STREAMWRCFG — third-gen SparseCore stream config write.
-:STREAMWRCFG operand24     is opcode=0xa8 & operand24 { TensixWrCfg(operand24:4); }
+# tt-llk blackhole opcode 0xb7 (earlier import had 0xa8 from a stale source).
+:STREAMWRCFG operand24     is opcode=0xb7 & operand24 { TensixWrCfg(operand24:4); }
 
 # --- SFP Blackhole-only ops ---------------------------------------------
 # Opcode bytes per tt-llk blackhole/common/inc/ckernel_ops.h (canonical).

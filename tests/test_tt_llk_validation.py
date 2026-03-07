@@ -167,9 +167,6 @@ class TestUpstreamVsSleigh:
 
     KNOWN_BLACKHOLE_MISMATCHES = {
         "MOVDBGB2D": (0x19, 0x0c, "Blackhole moved this debug op vs wormhole_b0."),
-        "CFGSHIFTMASK": (0xb7, 0xb8, "Blackhole-specific renumber."),
-        "RESOURCEDECL": (0xb8, 0x05, "Major renumber on Blackhole — pre-Wormhole-era SLEIGH value."),
-        "STREAMWRCFG": (0xa8, 0xb7, "Blackhole renumber."),
     }
 
     def _check(self, sleigh: Dict[str, int], upstream: Dict[str, int],
