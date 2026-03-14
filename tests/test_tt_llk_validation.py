@@ -166,7 +166,6 @@ class TestUpstreamVsSleigh:
     }
 
     KNOWN_BLACKHOLE_MISMATCHES = {
-        "MOVDBGB2D": (0x19, 0x0c, "Blackhole moved this debug op vs wormhole_b0."),
     }
 
     def _check(self, sleigh: Dict[str, int], upstream: Dict[str, int],

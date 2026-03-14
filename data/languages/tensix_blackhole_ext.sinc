@@ -22,9 +22,10 @@
 
 # --- MOVDBGB2D ----------------------------------------------------------
 # ckernel_ops.h:TT_OP_MOVDBGB2D — debug-mode SrcB -> DEST tile mover.
-# Same encoding shape as MOVB2D (0x13) but opcode 0x19 (per BH header).
+# Same encoding shape as MOVB2D (0x13). tt-llk blackhole opcode 0x0c
+# (the comment above used to say 0x19, but tt-llk's header lists 0x0c).
 :MOVDBGB2D mov_dest_32b_lo, mov_src, mov_addr_mode, mov_instr_mod, tile_dest_mov
-        is opcode=0x19 & mov_dest_32b_lo & mov_src & mov_addr_mode
+        is opcode=0x0c & mov_dest_32b_lo & mov_src & mov_addr_mode
          & mov_instr_mod & mov_dst & mov_dst_tile & tile_dest_mov {
     TensixMovTile(tile_dest_mov, srcb, 6:1);
 }
