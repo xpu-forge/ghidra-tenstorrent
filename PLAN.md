@@ -4,15 +4,15 @@
 
 - **Phase 6 M4 in progress**: per-gen .sinc ext files created
   (`tensix_grayskull_ext.sinc`, `tensix_wormhole_ext.sinc`,
-  `tensix_blackhole_ext.sinc`) in commit `9c79e46`; partial relocation of
+  `tensix_blackhole_ext.sinc`); partial relocation of
   Wormhole-only SFPU ops out of the shared `tensix_sfpu.sinc` into
-  `tensix_wormhole_ext.sinc` in commit `81b30ab`. Full move + new-op
+  `tensix_wormhole_ext.sinc`. Full move + new-op
   ingestion from the latest tt-llk headers + variant-slaspec wiring +
   CSV per-gen tagging deferred to M4b. SLEIGH still compiles for 3/3
   variants and tests pass at this partial state.
 
 
-Phase 3 M2 complete at commit `3b6d109`. The SLEIGH module
+Phase 3 M2 complete. The SLEIGH module
 now decodes UNPACR / UNPACR_NOP / PACR / PACR_SETREG into their named
 sub-fields and pretty-prints every SFPU `instr_mod0` / `instr_mod1`
 nibble through dedicated sub-tables in `tensix_base.sinc`. All three
@@ -109,7 +109,7 @@ the milestone is marked complete:
   constructors carry `// TT_OP_<MNEMONIC>` citation comments.
 - **Acceptance criteria**: sleigh PASS for all three slaspecs; topic
   split lands without semantic regression; M1 opcode bytes present in
-  `docs/opcodes.csv`. Met at commits `3ed7412` / `a00e0b5`.
+  `docs/opcodes.csv`. Met.
 - **Blockers**: none.
 
 ### M2 — UNPACR/PACR sub-fields + SFPU instr_mod sub-tables  ✅ COMPLETE (Phase 3)
@@ -144,7 +144,7 @@ the milestone is marked complete:
   UNPACR / UNPACR_NOP / PACR / PACR_SETREG operand columns with the
   new sub-field names (met); pytest passes; disassembly listings now
   show e.g. `SFPSETCC P_LT0, ...` instead of `SFPSETCC 0x0, ...`.
-  Landed at commit `3b6d109`.
+  Landed.
 - **Blockers**: none.
 
 ### M3 — Matrix unit (MVMUL / MFCONV / MPOOL) full semantics  ✅ COMPLETE (Phase 5)

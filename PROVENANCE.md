@@ -28,6 +28,9 @@ Tenstorrent projects cited in the README, with their licences:
 - [tenstorrent/tt-metal](https://github.com/tenstorrent/tt-metal) — Apache-2.0
 - [tenstorrent/tt-mlir](https://github.com/tenstorrent/tt-mlir) — Apache-2.0
 
+The licence notices for tt-llk and tt-metal, whose material this repository
+references, are in [NOTICE.md](NOTICE.md).
+
 ## Licence
 
 This module is AGPL-3.0-or-later; see LICENSE.

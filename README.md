@@ -187,8 +187,8 @@ bash scripts/ci_test.sh
 4. Update `docs/opcodes.csv` with the new opcode row.
 5. Re-run `$GHIDRA_INSTALL_DIR/support/sleigh -a data/languages` to confirm
    the spec still compiles.
-6. Add a regression input to `tests/corpus/` so `decode_coverage.py`
-   exercises it.
+6. Add a regression test under `tests/` (for example in
+   `test_decode_coverage.py`).
 
 ## Related repositories
 
@@ -201,6 +201,8 @@ bash scripts/ci_test.sh
 ## Licence
 
 AGPL-3.0-or-later. Copyright (c) 2026 Christopher Wright.
+
+Third-party licence notices are in [NOTICE.md](NOTICE.md).
 
 Free for academic, personal, and open-source use: use it, modify it, and
 redistribute it, provided you release your changes under the same licence.

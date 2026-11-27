@@ -20,7 +20,8 @@ engine-kernel binaries) within Ghidra's sandboxed JVM environment.
 ### Supply Chain (Low Risk)
 - **No external dependencies**: Build depends only on Ghidra SDK.
 - **No network access**: The module operates entirely offline.
-- **Reproducible builds**: CI builds from source with pinned Ghidra version.
+- **Pinned Ghidra version**: CI and release download a fixed Ghidra
+  release and check its SHA-256; build reproducibility has not been verified.
 - **SBOM provided**: CycloneDX SBOM and SHA256SUMS in release artifacts.
 
 ### Information Disclosure (Low Risk)
