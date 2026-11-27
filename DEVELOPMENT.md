@@ -14,12 +14,11 @@ This module covers the **Tensix engine ISA only** — the 32-bit
 instructions issued via `INSTRN_BUF` that drive UNPACK / MATH / PACK
 pipelines. The five RV32 baby cores per tile (BRISC, NCRISC, TRISC0/1/2)
 should be analyzed with Ghidra's mainline RISC-V module. A Tenstorrent
-board firmware reverse-engineering session typically uses *both* this
+board firmware reverse-engineering effort typically uses *both* this
 module (for engine kernels and replay/MOP buffers) and the RISC-V module
 (for the baby-core ELFs that drive them).
 
 ## Iteration playbook
-
 
 
 ```
@@ -34,7 +33,27 @@ module (for engine kernels and replay/MOP buffers) and the RISC-V module
 7. Add binary to tests/corpus/ for regression
 ```
 
-`$GHIDRA_INSTALL_DIR=/opt/ghidra_12.0.4_PUBLIC`
+Set `$GHIDRA_INSTALL_DIR` to your Ghidra 12.0.4 (or later) install; the
+tests that need Ghidra skip when it is unset.
+
+## tt-llk opcode check
+
+`tests/test_tt_llk_validation.py` compares the opcode byte of every SLEIGH
+constructor with the `TT_OP_*` macros in tt-llk's `ckernel_ops.h` for
+Wormhole B0 and Blackhole. The headers are not part of this repository; set
+`TT_LLK_DIR` to a local checkout of
+[tenstorrent/tt-llk](https://github.com/tenstorrent/tt-llk). The test skips
+when `TT_LLK_DIR` is unset or a header is missing.
+
+```bash
+git clone --depth 1 https://github.com/tenstorrent/tt-llk /path/to/tt-llk
+TT_LLK_DIR=/path/to/tt-llk python3 -m pytest tests/test_tt_llk_validation.py -v
+```
+
+It reads `$TT_LLK_DIR/tt_llk_wormhole_b0/common/inc/ckernel_ops.h` and
+`$TT_LLK_DIR/tt_llk_blackhole/common/inc/ckernel_ops.h`. If upstream renumbers
+an opcode, the test fails with the mnemonic and both bytes; fix the SLEIGH
+byte or add a documented entry to `KNOWN_*_MISMATCHES` in the same commit.
 
 ## Layout reminders
 

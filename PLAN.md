@@ -105,8 +105,7 @@ the milestone is marked complete:
   `tensix_matrix.sinc`, `tensix_elw.sinc`, `tensix_sfpu.sinc`,
   `tensix_pack_unpack.sinc`, `tensix_misc.sinc`.
 - **Source**:
-  `tt_metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h` (cached at
-  `/tmp/ckernel_ops.h` during Phase 2). All 12 new orchestration
+  `tt_metal/hw/inc/wormhole_b0/common/inc/ckernel_ops.h`. All 12 new orchestration
   constructors carry `// TT_OP_<MNEMONIC>` citation comments.
 - **Acceptance criteria**: sleigh PASS for all three slaspecs; topic
   split lands without semantic regression; M1 opcode bytes present in

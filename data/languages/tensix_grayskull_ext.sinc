@@ -5,7 +5,8 @@
 # (Grayskull's tt-llk lives in tenstorrent/tt-llk-gs; tt-llk hosts only
 # wormhole_b0 / blackhole / quasar after the upstream split.)
 #
-# This file is @include'd from tensix_grayskull.slaspec only. It carries:
+# NOT YET WIRED: no slaspec @includes this file yet (M4b). Once wired, it
+# is meant for tensix_grayskull.slaspec only. It carries:
 #   - Encoding-shape variants that differ between Grayskull and the later
 #     two generations (e.g. DOTPV — Grayskull lacks the `dest_accum_en`
 #     bit at position 21, so its mod19 occupies bits 19..23 with no

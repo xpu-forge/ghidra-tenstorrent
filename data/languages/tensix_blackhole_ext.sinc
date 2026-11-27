@@ -3,10 +3,11 @@
 #
 # Source: tt_metal/tt-llk/tt_llk_blackhole/common/inc/ckernel_ops.h
 #
-# This file is @include'd from tensix_blackhole.slaspec only. It carries
-# ops that exist on Blackhole but not on Wormhole. The Wormhole subset of
-# post-Grayskull additions is in tensix_wormhole_ext.sinc, which
-# tensix_blackhole.slaspec also @include's.
+# NOT YET WIRED: no slaspec @includes this file yet (M4b), so nothing here
+# decodes. Once wired, it is meant for tensix_blackhole.slaspec only. It
+# carries ops that exist on Blackhole but not on Wormhole. The Wormhole
+# subset of post-Grayskull additions is in tensix_wormhole_ext.sinc, which
+# tensix_blackhole.slaspec is also meant to @include.
 #
 # Covered (Blackhole-only deltas vs Wormhole):
 #   MOVDBGB2D     — SrcB debug -> DEST mover (debug-only, BH SparseCore)

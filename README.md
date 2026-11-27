@@ -13,19 +13,25 @@ push into `INSTRN_BUF` to drive the UNPACK, MATH (FPU + SFPU), and PACK
 datapaths. Mainline Ghidra has no support for those instructions, which is
 the gap this repo addresses.
 
-**Status: Phase 2 M1 complete.** All operand bit-field widths, opcode bytes
-and instruction layouts are taken directly from publicly published
-encoders in tt-metal (`tt_metal/hw/inc/<arch>/common/inc/ckernel_ops.h`).
-The SLEIGH module is split into topic files and compiles cleanly for all
-three generations. ~80 of the ~120 documented Tensix opcodes have
-constructors; the long tail of mod-field decode tables and per-generation
-deltas is M2-M5 work.
+**Status: M1–M3 in; M4 (per-generation split) partial.** All operand
+bit-field widths, opcode bytes and instruction layouts are taken directly
+from publicly published encoders in tt-metal
+(`tt_metal/hw/inc/<arch>/common/inc/ckernel_ops.h`). The shared topic files
+hold 116 mnemonics, which compile into all three generations;
+`docs/opcodes.csv` has 119 rows. The per-generation files
+`tensix_{grayskull,wormhole,blackhole}_ext.sinc` hold 15 further mnemonics
+(among them `TRNSPSRCB`, `SFPLE`, `SFPLOADMACRO` and `MOVDBGB2D`), but no
+slaspec includes them yet. Until one does, the three variants compile to the
+same grammar and those 15 do not decode. `tests/test_tt_llk_validation.py`
+checks opcode bytes against tt-llk's `ckernel_ops.h` when `TT_LLK_DIR`
+names a local tt-llk checkout (see [DEVELOPMENT.md](DEVELOPMENT.md)); it
+reads the `.sinc` sources, ext files included, not the compiled languages.
 
 | Generation | Variant ID                    | Status                          |
 |------------|-------------------------------|---------------------------------|
-| Grayskull  | `Tensix:LE:32:Grayskull`      | Phase 2 M1 — compiles, decodes  |
-| Wormhole   | `Tensix:LE:32:Wormhole`       | Phase 2 M1 — compiles, decodes  |
-| Blackhole  | `Tensix:LE:32:Blackhole`      | Phase 2 M1 — compiles, decodes  |
+| Grayskull  | `Tensix:LE:32:Grayskull`      | compiles; shared opcodes only   |
+| Wormhole   | `Tensix:LE:32:Wormhole`       | compiles; shared opcodes only   |
+| Blackhole  | `Tensix:LE:32:Blackhole`      | compiles; shared opcodes only   |
 
 ## What's here
 
@@ -42,15 +48,17 @@ ghidra-tenstorrent/
 │   ├── tensix_sfpu.sinc           # every SFP* opcode (~33 ctors)
 │   ├── tensix_pack_unpack.sinc    # PACR/UNPACR/SETADC*/SETASHRM*
 │   ├── tensix_misc.sinc           # atomics, semaphores, config, DMA-reg ALU
+│   ├── tensix_grayskull_ext.sinc  # per-gen deltas (not yet @included)
+│   ├── tensix_wormhole_ext.sinc   # per-gen deltas (not yet @included)
+│   ├── tensix_blackhole_ext.sinc  # per-gen deltas (not yet @included)
 │   ├── tensix_grayskull.slaspec   # @include of base + topic files
 │   ├── tensix_wormhole.slaspec
 │   └── tensix_blackhole.slaspec
 ├── src/main/java/tensix/
-│   ├── TensixAnalyzer.java        # scans for MATH-pipe runs, bookmarks them
-│   └── TensixLoader.java          # raw-binary loader hook
+│   └── TensixAnalyzer.java        # scans for MATH-pipe runs, bookmarks them
 ├── docs/
 │   ├── ENCODING.md                # bit-layout reference
-│   ├── opcodes.csv                # full opcode table (117 entries)
+│   ├── opcodes.csv                # full opcode table (119 entries)
 │   ├── REFERENCES.md              # source citations
 │   ├── RISK_ASSESSMENT.md
 │   ├── STIG_CHECKLIST.md
@@ -71,8 +79,10 @@ ghidra-tenstorrent/
 ├── tests/
 │   ├── conftest.py                # synthetic Tensix binary fixture
 │   ├── test_sleigh_compile.py
-│   └── test_decode_coverage.py
+│   ├── test_decode_coverage.py
+│   └── test_tt_llk_validation.py  # opcode bytes vs tt-llk (needs TT_LLK_DIR)
 ├── PLAN.md                        # M1-M5 milestone roadmap
+├── PROVENANCE.md                  # validation status
 ├── DEVELOPMENT.md
 └── build.gradle, ghidra.gradle, settings.gradle, extension.properties
 ```

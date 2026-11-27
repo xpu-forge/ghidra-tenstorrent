@@ -1,10 +1,27 @@
-"""Validate Tensix SLEIGH against tt-llk ckernel_ops.h headers.
+"""Validate Tensix SLEIGH opcode bytes against tt-llk's ckernel_ops.h.
 
-`tt-llk` is fresher than
-`tt-metal/tt_metal/hw/inc/` for sub-field decoding. This test parses the
-`ckernel_ops_<gen>.h` snapshots placed in `tests/upstream/` and
-cross-checks every TT_OP_<MNEMONIC>(...) macro's published opcode byte
-against the byte we encode in our SLEIGH spec.
+`tt-llk` is fresher than `tt-metal/tt_metal/hw/inc/` for sub-field
+decoding. This test reads `ckernel_ops.h` for Wormhole B0 and Blackhole
+from a local tt-llk checkout and cross-checks every TT_OP_<MNEMONIC>(...)
+macro's published opcode byte against the byte we encode in our SLEIGH
+spec.
+
+The headers are not part of this repository. Point `TT_LLK_DIR` at a
+checkout of https://github.com/tenstorrent/tt-llk; the test reads
+
+  $TT_LLK_DIR/tt_llk_wormhole_b0/common/inc/ckernel_ops.h
+  $TT_LLK_DIR/tt_llk_blackhole/common/inc/ckernel_ops.h
+
+and skips when `TT_LLK_DIR` is unset or a header is missing. For example:
+
+  git clone --depth 1 https://github.com/tenstorrent/tt-llk /path/to/tt-llk
+  TT_LLK_DIR=/path/to/tt-llk pytest tests/test_tt_llk_validation.py -v
+
+Grayskull has no ckernel_ops.h in tt-llk main, so it is not checked.
+
+The SLEIGH side is parsed from source: every constructor in every
+`data/languages/tensix_*.s*` file counts, including the per-generation
+`*_ext.sinc` files, whether or not a slaspec currently includes them.
 
 Strategy:
   1. Regex-extract every `#define TT_OP_<NAME>(...) TT_OP(0xNN, ...)`
@@ -17,6 +34,7 @@ Strategy:
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Dict, Set
@@ -25,7 +43,22 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LANG_DIR = REPO_ROOT / "data" / "languages"
-UPSTREAM_DIR = REPO_ROOT / "tests" / "upstream"
+TT_LLK_DIR_ENV = "TT_LLK_DIR"
+TT_LLK_HEADERS = {
+    "wormhole_b0": Path("tt_llk_wormhole_b0") / "common" / "inc" / "ckernel_ops.h",
+    "blackhole": Path("tt_llk_blackhole") / "common" / "inc" / "ckernel_ops.h",
+}
+
+
+def _upstream_header(gen: str) -> Path:
+    """Path of tt-llk's ckernel_ops.h for `gen`, or skip the test."""
+    root = os.environ.get(TT_LLK_DIR_ENV)
+    if not root:
+        pytest.skip(f"{TT_LLK_DIR_ENV} is not set (point it at a tt-llk checkout)")
+    path = Path(root) / TT_LLK_HEADERS[gen]
+    if not path.is_file():
+        pytest.skip(f"tt-llk header not found: {path}")
+    return path
 
 # Match `TT_OP_NAME(args)` or `TT_OP_NAME` (no-arg) preceded by `#define`.
 # Body: `TT_OP(0xNN, ...)` — pull the hex byte.
@@ -84,18 +117,12 @@ def _parse_sleigh_constructors() -> Dict[str, int]:
 
 @pytest.fixture(scope="session")
 def wormhole_upstream() -> Dict[str, int]:
-    path = UPSTREAM_DIR / "ckernel_ops_wormhole_b0.h"
-    if not path.exists():
-        pytest.skip(f"Upstream header not present: {path}")
-    return _parse_upstream_header(path)
+    return _parse_upstream_header(_upstream_header("wormhole_b0"))
 
 
 @pytest.fixture(scope="session")
 def blackhole_upstream() -> Dict[str, int]:
-    path = UPSTREAM_DIR / "ckernel_ops_blackhole.h"
-    if not path.exists():
-        pytest.skip(f"Upstream header not present: {path}")
-    return _parse_upstream_header(path)
+    return _parse_upstream_header(_upstream_header("blackhole"))
 
 
 @pytest.fixture(scope="session")
