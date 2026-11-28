@@ -10,8 +10,8 @@ engine-kernel binaries) within Ghidra's sandboxed JVM environment.
 ## Risk Categories
 
 ### Input Processing (Low Risk)
-- **Binary parsing**: The current loader treats inputs as raw 32-bit
-  Tensix instruction streams. Bounds checks are inherited from Ghidra's
+- **Binary parsing**: Inputs are imported as raw binary and decoded as
+  32-bit Tensix instruction words. Bounds checks are inherited from Ghidra's
   Memory API; out-of-bounds reads are not possible.
 - **Instruction decoding**: SLEIGH-based decoding is sandboxed within
   Ghidra's framework. Unknown opcodes produce the `unk_op` constructor
